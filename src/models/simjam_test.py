@@ -1,15 +1,20 @@
 """The simjam-test service for the domino run.
 
-A UR5e with a Robotiq 2F-85 takes fifteen dominoes from a rack, stands them along an S
-across the table (54 mm apart along the path, each turned to face along it), then pushes the
-first one over. A passing run places all fifteen without knocking any over early, and then
-all fifteen fall.
+A UR5e with a Robotiq 2F-85 builds a domino spiral and knocks it down, twice. The dominoes
+start lying flat in a pile. For each one the robot grips it flat, stands it up at a staging
+spot (lift, turn the wrist so the gripped end points +x, point the gripper sideways so that
+end swings up, set it down), then picks it upright and places it on the spiral, 54 mm apart
+along the path and turned to face along it. Then it pushes the first one over. For the second
+cycle it clears the fallen chain back into the pile, from the end of the chain backward, and
+builds again. A run passes when every cycle places all twelve with none falling early, and
+then all twelve fall.
 
-    {"command": "reset"}                  -> dominoes back in the rack, jittered and turned (seedable)
-    {"command": "reset", "seed": 7}       -> the same rack as any other reset with seed 7
-    {"command": "reset", "random": false} -> the rack lined up square
-    {"command": "run"}                    -> place them all, push the first: {"passed", "summary", "metrics"}
-    {"command": "run", "push": false}     -> place them and stop, to look before they fall
+    {"command": "reset"}                  -> dominoes lying flat in the pile, jittered and turned (seedable)
+    {"command": "reset", "seed": 7}       -> the same pile as any other reset with seed 7
+    {"command": "run"}                    -> two build-and-knock cycles: {"passed", "summary", "metrics"}
+    {"command": "run", "cycles": 1}       -> just one (about half the time)
+    {"command": "run", "push": false}     -> build once and stop, to look before it falls
+    {"command": "stand", "domino": "domino-3"} -> stand one flat domino up at the staging spot (to test)
     {"command": "push"}                   -> push the first domino of what's standing
     {"command": "status"}                 -> the last run's result
 
@@ -57,6 +62,15 @@ PUSH_HEIGHT_MM = 70  # push the first domino here, well over its centre of mass
 PUSH_FINGERTIP_DROP_MM = 17.7  # closed fingertips sit this far under the frame
 CHAIN_WAIT_S = 4.0
 LINE_TOL_MM, LINE_ORIENT_TOL_DEG = 40, 30
+# Gripping a flat domino (15 mm thick): the frame this high over the table puts the open
+# fingertips ~4.5 mm lower and the closing ones lower still, on its 15 mm edges.
+FLAT_GRIP_MM = (19, 16)  # try the first, then the second if it didn't lift
+STAND_LIFT_MM = 160
+STAND_OFFSET_M = 0.025  # grip this far toward the end that swings up, so the grip ends up high
+STAND_DROP_MM = 3  # let go with the standing domino's bottom this far over the table
+PAD_BEHIND_TIP_M = 0.010  # pointing sideways, what the pads hold sits this far behind the frame
+STAND_TRIES = 2
+CLEAR_DROP_MM = 4
 
 
 def yaw_of(q: Sequence[float]) -> float:
@@ -72,6 +86,33 @@ def tilt_of(q: Sequence[float]) -> float:
 def quat_z(deg: float) -> list[float]:
     h = math.radians(deg) / 2
     return [math.cos(h), 0.0, 0.0, math.sin(h)]
+
+
+def rot(q: Sequence[float]) -> list[list[float]]:
+    w, x, y, z = q
+    return [
+        [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+        [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+        [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+    ]
+
+
+def lie(q: Sequence[float]) -> str:
+    """'upright', 'flat' (on its 90 x 40 face), 'side' (on a 90 x 15 edge) or 'leaning'."""
+    r = rot(q)
+    c = math.cos(math.radians(15))
+    if abs(r[2][2]) > c:
+        return "upright"
+    if abs(r[2][0]) > c:
+        return "flat"
+    if abs(r[2][1]) > c:
+        return "side"
+    return "leaning"
+
+
+def heading(r: list[list[float]], axis: int) -> float:
+    """The world heading (deg) of a body axis projected on the table."""
+    return math.degrees(math.atan2(r[1][axis], r[0][axis]))
 
 
 def half_turn(deg: float) -> float:
@@ -115,29 +156,39 @@ class SimJamTest(Generic, EasyResource):
     async def pose(self, name: str) -> dict:
         p = (await self.world.do_command({"command": "get_prop_pose", "prop": name}))["pose"]
         q = p["orientation_wxyz"]
-        return {"x": p["position"][0], "y": p["position"][1], "z": p["position"][2], "yaw": yaw_of(q), "tilt": tilt_of(q)}
+        return {"x": p["position"][0], "y": p["position"][1], "z": p["position"][2], "yaw": yaw_of(q), "tilt": tilt_of(q), "q": q}
 
     async def poses(self) -> dict[str, dict]:
         return {n: await self.pose(n) for n in DOMINOES}
 
     def obstacles(self, poses: dict[str, dict], skip: Optional[str]) -> list[Geometry]:
-        """Every other domino, upright or not, as a box a little bigger than itself."""
+        """Every other domino as a box a little bigger than itself: upright ones standing, the
+        rest lying along their length (a leaning one gets its full height)."""
         t, w, h = L.DOMINO
         out = []
         for name, p in poses.items():
             if name == skip:
                 continue
+            state = lie(p["q"])
+            if state == "upright":
+                theta, dims, z = p["yaw"], (t + 0.008, w + 0.008, h + 0.008), p["z"]
+            else:
+                r = rot(p["q"])
+                theta = heading(r, 2)  # its long axis
+                tall = 2 * p["z"] - L.TABLE_TOP
+                dims, z = (h + 0.010, w + 0.010, tall + 0.008), (tall / 2 + L.TABLE_TOP)
             out.append(Geometry(
-                center=Pose(x=p["x"] * 1000, y=p["y"] * 1000, z=p["z"] * 1000, o_z=1, theta=p["yaw"]),
-                box=RectangularPrism(dims_mm=Vector3(x=t * 1000 + 8, y=w * 1000 + 8, z=h * 1000 + 8)),
+                center=Pose(x=p["x"] * 1000, y=p["y"] * 1000, z=z * 1000, o_z=1, theta=theta),
+                box=RectangularPrism(dims_mm=Vector3(x=dims[0] * 1000, y=dims[1] * 1000, z=dims[2] * 1000)),
                 label=name,
             ))
         return out
 
-    async def move(self, x_m: float, y_m: float, z_mm: float, theta: float, obstacles: list[Geometry], tries: int = 2) -> None:
+    async def move(self, x_m: float, y_m: float, z_mm: float, theta: float, obstacles: list[Geometry], tries: int = 2,
+                   ov: tuple[float, float, float] = (0.0, 0.0, -1.0)) -> None:
         """The gripper, pointing down, to a world pose along a roughly straight line; if no
         straight path plans, plan freely (tried twice: the planner is randomised)."""
-        dest = PoseInFrame(reference_frame="world", pose=Pose(x=x_m * 1000, y=y_m * 1000, z=z_mm, o_x=0, o_y=0, o_z=-1, theta=theta))
+        dest = PoseInFrame(reference_frame="world", pose=Pose(x=x_m * 1000, y=y_m * 1000, z=z_mm, o_x=ov[0], o_y=ov[1], o_z=ov[2], theta=theta))
         state = WorldState(obstacles=[GeometriesInFrame(reference_frame="world", geometries=obstacles)])
         straight = Constraints(linear_constraint=[LinearConstraint(line_tolerance_mm=LINE_TOL_MM, orientation_tolerance_degs=LINE_ORIENT_TOL_DEG)])
         try:
@@ -234,29 +285,130 @@ class SimJamTest(Generic, EasyResource):
         await self.gripper.open()
         return started
 
+    # ---- dominoes lying down ----
+
+    async def grip_lying(self, name: str, p: dict, others: list[Geometry], lift_mm: float, offset_m: float = 0.0) -> Optional[float]:
+        """Grip a flat or leaning domino from above, fingers across its 40 mm width (which stays
+        level however it lies), offset_m toward its +long-axis end, and lift it. Returns the wrist
+        angle, or None if it didn't come up."""
+        r = rot(p["q"])
+        along = math.radians(heading(r, 2))
+        gx, gy = p["x"] + math.cos(along) * offset_m, p["y"] + math.sin(along) * offset_m
+        theta = half_turn(180 - heading(r, 1))  # pointing down, the finger axis sits at 180 - theta
+        heights = FLAT_GRIP_MM if lie(p["q"]) == "flat" else (p["z"] * 1000 + 4, p["z"] * 1000 - 4)
+        for grip_mm in heights:
+            await self.gripper.open()
+            await self.move(gx, gy, grip_mm + 60, theta, others)
+            await self.move(gx, gy, grip_mm, theta, others)
+            await self.gripper.grab()
+            await asyncio.sleep(0.15)
+            await self.move(gx, gy, lift_mm, theta, others)
+            if (await self.pose(name))["z"] > p["z"] + LIFTED_M:
+                return theta
+            await self.gripper.open()
+        return None
+
+    async def stand_up(self, name: str) -> dict:
+        """Stand a flat domino up at the staging spot. Grip it near one end, lift, turn the wrist
+        so that end points +x, then point the gripper along +x: the end swings up, the gripper's
+        body reaches back toward the arm over empty table, and the domino hangs upright."""
+        poses = await self.poses()
+        p = poses[name]
+        if lie(p["q"]) != "flat":
+            return {"stood": False, "error": f"{name} is {lie(p['q'])}, not flat"}
+        others = self.obstacles(poses, skip=name)
+        theta = await self.grip_lying(name, p, others, STAND_LIFT_MM, offset_m=STAND_OFFSET_M)
+        if theta is None:
+            return {"stood": False, "error": "couldn't lift it"}
+        held = await self.pose(name)
+        a_heading = heading(rot(held["q"]), 2)  # the gripped (+long axis) end
+        theta += a_heading  # a wrist turn of +d turns the held domino by -d: bring that end round to +x
+        hx, hy = held["x"], held["y"]
+        await self.move(hx, hy, STAND_LIFT_MM, theta, others)
+        side = 90.0 if math.sin(math.radians(theta)) > 0 else -90.0  # keep the fingers where they are
+        sx, sy = L.STAGING
+        place_mm = L.TABLE_TOP * 1000 + STAND_DROP_MM + L.DOMINO[2] * 1000 / 2 + STAND_OFFSET_M * 1000
+        ov = (1.0, 0.0, 0.0)
+        await self.move(sx + PAD_BEHIND_TIP_M, sy, STAND_LIFT_MM + 60, side, others, ov=ov)
+        await self.move(sx + PAD_BEHIND_TIP_M, sy, place_mm, side, others, ov=ov)
+        await self.gripper.open()
+        await asyncio.sleep(0.3)
+        await self.move(sx - 0.05, sy, place_mm, side, [], ov=ov)  # back the fingers out toward the arm
+        await self.move(sx - 0.05, sy, place_mm + 150, side, [], ov=ov)
+        now = await self.pose(name)
+        return {"stood": lie(now["q"]) == "upright", "state": lie(now["q"]), "tilt_deg": round(now["tilt"], 1)}
+
+    def free_pile_slot(self, poses: dict[str, dict], skip: str) -> Optional[tuple[float, float]]:
+        for slot in L.PILE:
+            if all(math.dist(slot, (o["x"], o["y"])) > 0.07 for n, o in poses.items() if n != skip):
+                return slot
+        return None
+
+    async def clear(self, name: str) -> bool:
+        """Pick a fallen domino off the path and lay it flat in a free pile slot."""
+        poses = await self.poses()
+        p = poses[name]
+        slot = self.free_pile_slot(poses, skip=name)
+        if slot is None:
+            return False
+        others = self.obstacles(poses, skip=name)
+        theta = await self.grip_lying(name, p, others, CARRY_MM)
+        if theta is None:
+            return False
+        await self.move(slot[0], slot[1], CARRY_MM, theta, others)
+        held = await self.pose(name)
+        low = (held["z"] - L.TABLE_TOP) * 1000 - (L.DOMINO[2] / 2 * 1000) * abs(rot(held["q"])[2][2])  # its lowest point, roughly
+        await self.move(slot[0], slot[1], CARRY_MM - low + CLEAR_DROP_MM, theta, others)
+        await self.gripper.open()
+        await asyncio.sleep(0.3)
+        await self.move(slot[0], slot[1], CARRY_MM, theta, [])
+        return True
+
     # ---- commands ----
 
     async def reset(self, command: Mapping[str, ValueTypes]) -> dict:
         await self.gripper.open()
-        await self.world.do_command({"command": "reset"})  # arm home, dominoes back in the rack
+        await self.world.do_command({"command": "reset"})  # arm home, dominoes back in the pile
         self.last_result = None
         if command.get("random") is False:
             return {"reset": True, "seed": None}
         seed = int(command.get("seed", random.randrange(10_000)))
         rng = random.Random(seed)
-        for name, (x, y) in zip(DOMINOES, L.RACK):
+        for name, (x, y) in zip(DOMINOES, L.PILE):
+            yaw = math.radians(rng.uniform(-180, 180)) / 2
+            h = math.sqrt(0.5)  # lying flat: a quarter turn about y, then the random yaw about z
+            q = [math.cos(yaw) * h, -math.sin(yaw) * h, math.cos(yaw) * h, math.sin(yaw) * h]
             await self.world.do_command({
                 "command": "set_prop_pose", "prop": name,
-                "position": [x + rng.uniform(-L.RACK_JITTER_M, L.RACK_JITTER_M), y + rng.uniform(-L.RACK_JITTER_M, L.RACK_JITTER_M), L.STAND_Z + 0.0005],
-                "orientation_wxyz": quat_z(rng.uniform(-L.RACK_TURN_DEG, L.RACK_TURN_DEG)),
+                "position": [x + rng.uniform(-L.PILE_JITTER_M, L.PILE_JITTER_M), y + rng.uniform(-L.PILE_JITTER_M, L.PILE_JITTER_M), L.FLAT_Z + 0.001],
+                "orientation_wxyz": q,
             })
         return {"reset": True, "seed": seed}
 
-    async def run_task(self, command: Mapping[str, ValueTypes]) -> dict:
-        placements, early = {}, []
-        for i, (name, spot) in enumerate(zip(DOMINOES, L.LINE)):
+    async def build(self) -> dict:
+        """Stand dominoes up from the pile and place them along the path, one spot at a time."""
+        placements, early, order = {}, [], []
+        for i, spot in enumerate(L.LINE):
+            poses = await self.poses()
+            used = set(order)
+            pile = [n for n, p in poses.items() if n not in used and lie(p["q"]) == "flat" and p["y"] < L.STAGING[1] + 0.05]
+            staged = [n for n, p in poses.items() if n not in used and math.dist((p["x"], p["y"]), L.STAGING) < 0.06]
+            if not pile and not staged:
+                break
+            name = staged[0] if staged else min(pile, key=lambda n: math.dist((poses[n]["x"], poses[n]["y"]), L.STAGING))
             tries = []
             for _ in range(MAX_TRIES):
+                p = await self.pose(name)
+                if lie(p["q"]) != "upright":
+                    try:
+                        st = await self.stand_up(name)
+                    except Exception as e:
+                        LOGGER.warning("stand %s: %s", name, e)
+                        await self.gripper.open()
+                        st = {"stood": False, "error": type(e).__name__}
+                    if not st.get("stood"):
+                        tries.append({"held": False, "stand": st})
+                        continue
                 try:
                     r = await self.place(name, spot)
                 except Exception as e:
@@ -266,37 +418,64 @@ class SimJamTest(Generic, EasyResource):
                 tries.append(r)
                 if r.get("ok"):
                     break
-            placements[name] = {"tries": len(tries), **tries[-1]}
-            # nothing already in the line may have fallen
-            for prev in DOMINOES[:i]:
+            order.append(name)
+            placements[f"spot-{i}"] = {"domino": name, "tries": len(tries), **tries[-1]}
+            for prev in order[:-1]:
                 if (await self.pose(prev))["tilt"] > L.FALLEN_DEG and prev not in early:
                     early.append(prev)
             if early or not tries[-1].get("ok"):
                 break
         placed = sum(1 for v in placements.values() if v.get("ok"))
-        metrics = {"placed": placed, "early_falls": early, "placements": placements}
-        if early or placed < L.N:
-            why = f"{', '.join(early)} fell while setting up" if early else f"couldn't place {DOMINOES[placed]}"
-            return {"passed": False, "summary": f"{placed}/{L.N} placed; {why}", "metrics": metrics}
-        if command.get("push") is False:
-            return {"passed": False, "summary": f"all {L.N} placed; not pushed (push: false)", "metrics": metrics}
+        return {"placed": placed, "early_falls": early, "order": order, "placements": placements}
 
-        start = await self.push_first(DOMINOES[0])  # the chain clock starts as the fingers move in
+    async def knock(self, order: list[str]) -> dict:
+        start = await self.push_first(order[0])  # the chain clock starts as the fingers move in
         fell_at = {}
         while time.monotonic() - start < CHAIN_WAIT_S:
-            for name in DOMINOES:
+            for name in order:
                 if name not in fell_at and (await self.pose(name))["tilt"] > L.FALLEN_DEG:
                     fell_at[name] = round(time.monotonic() - start, 2)
-            if len(fell_at) == L.N:
+            if len(fell_at) == len(order):
                 break
             await asyncio.sleep(0.1)
-        fallen = len(fell_at)
-        standing = [n for n in DOMINOES if n not in fell_at]
-        metrics.update({"fallen": fallen, "standing": standing, "chain_s": max(fell_at.values()) if fell_at else None})
-        passed = fallen == L.N
-        summary = (f"all {L.N} placed and all {L.N} fell in {metrics['chain_s']} s" if passed
-                   else f"all {L.N} placed; {fallen}/{L.N} fell, still standing: {', '.join(standing)}")
-        return {"passed": passed, "summary": summary, "metrics": metrics}
+        return {"fallen": len(fell_at), "standing": [n for n in order if n not in fell_at],
+                "chain_s": max(fell_at.values()) if fell_at else None}
+
+    async def run_task(self, command: Mapping[str, ValueTypes]) -> dict:
+        cycles = max(1, int(command.get("cycles", 2)))
+        report, summary = [], ""
+        for c in range(cycles):
+            t0 = time.monotonic()
+            b = await self.build()
+            cyc = {"cycle": c + 1, **b}
+            report.append(cyc)
+            if b["early_falls"] or b["placed"] < L.N:
+                why = f"{', '.join(b['early_falls'])} fell while building" if b["early_falls"] else f"placed {b['placed']}/{L.N}"
+                summary = f"cycle {c + 1}: {why}"
+                break
+            if command.get("push") is False:
+                summary = f"cycle {c + 1}: all {L.N} placed; not pushed (push: false)"
+                break
+            k = await self.knock(b["order"])
+            cyc.update(k)
+            cyc["build_s"] = round(time.monotonic() - t0, 1)
+            if k["fallen"] < L.N:
+                summary = f"cycle {c + 1}: {k['fallen']}/{L.N} fell, still standing: {', '.join(k['standing'])}"
+                break
+            summary = f"cycle {c + 1}: all {L.N} built and fell in {k['chain_s']} s"
+            if c < cycles - 1:  # clear the fallen chain back into the pile, from its far end
+                cleared = 0
+                for name in reversed(b["order"]):
+                    try:
+                        cleared += await self.clear(name)
+                    except Exception as e:
+                        LOGGER.warning("clear %s: %s", name, e)
+                        await self.gripper.open()
+                cyc["cleared"] = cleared
+        done = sum(1 for cyc in report if cyc.get("fallen") == L.N)
+        passed = done == cycles
+        return {"passed": passed, "summary": f"{done}/{cycles} cycles complete; last: {summary}",
+                "metrics": {"cycles_complete": done, "cycles": report}}
 
     async def run(self, command: Mapping[str, ValueTypes]) -> dict:
         start = time.monotonic()
@@ -318,6 +497,8 @@ class SimJamTest(Generic, EasyResource):
             return await self.reset(command)
         if cmd == "run":
             return await self.run(command)
+        if cmd == "stand":
+            return await self.stand_up(str(command.get("domino", "domino-0")))
         if cmd == "push":
             standing = [n for n in DOMINOES if (await self.pose(n))["tilt"] < L.FALLEN_DEG]
             if not standing:
@@ -326,4 +507,4 @@ class SimJamTest(Generic, EasyResource):
             return {"pushed": standing[0]}
         if cmd == "status":
             return await self.status()
-        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, push or status.")
+        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, push, stand or status.")

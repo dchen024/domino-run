@@ -2,9 +2,9 @@
 
     python3 tools/build_scene.py [--texture-base-url URL] [--texture-version N]
 
-Writes machine-configs/mujoco.json: a table, the dominoes standing in their rack (box props,
-each painted with its own face from textures/), markers along the S path, a UR5e with a
-Robotiq 2F-85, a wrist camera and a scene camera, and the simjam-test service.
+Writes machine-configs/mujoco.json: a table, the dominoes lying flat in their pile (box props,
+each painted with its own face from textures/), markers along the spiral and at the staging
+spot, a UR5e with a Robotiq 2F-85, a wrist camera and a scene camera, and the simjam-test service.
 """
 
 import argparse
@@ -25,11 +25,11 @@ def config(texture_base: str, version: str) -> dict:
     props = [
         {
             "name": f"domino-{i}", "type": "cube", "size": 1, "scale": list(L.DOMINO),
-            "position": [x, y, round(L.STAND_Z + 0.0005, 4)], "orientation_wxyz": [1, 0, 0, 0],
+            "position": [x, y, round(L.FLAT_Z + 0.001, 4)], "orientation_wxyz": [0.707107, 0, 0.707107, 0],  # lying flat
             "mass": L.MASS, "color": L.COLOR, "static_friction": L.FRICTION,
             "texture": f"{texture_base.rstrip('/')}/domino-{i}.png?v={version}",  # cameras see the pips; the 3D viewer uses color
         }
-        for i, (x, y) in enumerate(L.RACK)
+        for i, (x, y) in enumerate(L.PILE)
     ]
     # little markers on the table under each spot in the line, so the plan shows before it's built
     for i, (x, y, yaw) in enumerate(L.LINE):
@@ -39,6 +39,11 @@ def config(texture_base: str, version: str) -> dict:
             "position": [round(x, 4), round(y, 4), L.TABLE_TOP + 0.0005], "orientation_wxyz": [round(math.cos(h), 6), 0, 0, round(math.sin(h), 6)],
             "mass": 0.01, "color": [0.2, 0.55, 0.85], "fixed": True,
         })
+    props.append({  # the staging spot, where flat dominoes are stood up
+        "name": "staging", "type": "cube", "size": 1, "scale": [0.060, 0.060, 0.001],
+        "position": [L.STAGING[0], L.STAGING[1], L.TABLE_TOP + 0.0005], "orientation_wxyz": [1, 0, 0, 0],
+        "mass": 0.01, "color": [0.85, 0.55, 0.15], "fixed": True,
+    })
     namespace, name = MODULE.split(":")
     return {
         "modules": [
@@ -90,7 +95,7 @@ def main() -> None:
     (ROOT / "machine-configs").mkdir(exist_ok=True)
     cfg = config(args.texture_base_url, args.texture_version)
     (ROOT / "machine-configs" / "mujoco.json").write_text(json.dumps(cfg, indent=2) + "\n")
-    reach = max(math.hypot(p[0], p[1]) for p in L.RACK + L.LINE)
+    reach = max(math.hypot(p[0], p[1]) for p in L.PILE + L.LINE + [L.STAGING])
     print(f"config: {len(cfg['components'])} components, {len(cfg['components'][0]['attributes']['props'])} props; farthest spot {reach * 1000:.0f} mm from the arm")
 
 

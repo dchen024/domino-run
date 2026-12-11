@@ -16,41 +16,39 @@ COLOR = [0.95, 0.95, 0.92]  # ivory; cameras see each domino's face texture inst
 TEXTURE_SEED = 7  # which pips each domino gets
 STAND_Z = TABLE_TOP + DOMINO[2] / 2  # a standing domino's centre
 
-# The path: an S across the table, one domino per SPACING along it, each turned to face along
-# the path so it falls onto the next. A straight lead-in, a 90 degree right turn and a 90 degree
-# left turn of radius TURN_R. tools/physics_test.py shows chains carry round turns down to 15 cm.
+# The path: a spiral, winding inward from SPIRAL_R_OUT with SPIRAL_GAP between loops, one
+# domino per SPACING along it, each turned to face along the path so it falls onto the next.
+# tools/physics_test.py shows chains carry round turns down to 9 cm.
 SPACING = 0.6 * DOMINO[2]  # 54 mm between centres, measured along the path
-TURN_R = 0.22
-LEAD_IN = 0.10
-PATH_START = (0.20, 0.35)  # heading +x
+SPIRAL_CENTRE = (0.50, 0.20)
+SPIRAL_R_OUT = 0.20
+SPIRAL_GAP = 0.11  # between loops: more than a domino's height, so it can't fall onto the next loop in
+N = 12
 
 
-def path_point(s_m: float) -> tuple[float, float, float]:
-    """(x, y, yaw in degrees) at distance s along the S."""
-    x0, y0 = PATH_START
-    if s_m <= LEAD_IN:
-        return x0 + s_m, y0, 0.0
-    s_m -= LEAD_IN
-    x0 += LEAD_IN
-    arc = math.pi / 2 * TURN_R
-    if s_m <= arc:  # right turn: centre below, heading turns from +x to -y
-        a = s_m / TURN_R
-        return x0 + TURN_R * math.sin(a), y0 - TURN_R * (1 - math.cos(a)), -math.degrees(a)
-    s_m -= arc
-    x1, y1 = x0 + TURN_R, y0 - TURN_R  # heading -y; left turn: centre to the +x side
-    a = min(s_m / TURN_R, math.pi / 2)
-    return x1 + TURN_R * (1 - math.cos(a)), y1 - TURN_R * math.sin(a), -90.0 + math.degrees(a)
+def spiral(n: int = N) -> list[tuple[float, float, float]]:
+    """(x, y, yaw degrees) for n dominoes along the spiral, from its outer end inward."""
+    cx, cy = SPIRAL_CENTRE
+    b = SPIRAL_GAP / (2 * math.pi)
+    out, th = [], 0.0
+    while len(out) < n:
+        r = SPIRAL_R_OUT - b * th
+        dx, dy = -r * math.sin(th) - b * math.cos(th), r * math.cos(th) - b * math.sin(th)
+        out.append((cx + r * math.cos(th), cy + r * math.sin(th), math.degrees(math.atan2(dy, dx))))
+        th += SPACING / math.hypot(dx, dy)
+    return out
 
 
-PATH_LEN = LEAD_IN + math.pi * TURN_R  # the lead-in and two quarter circles
-N = int(PATH_LEN // SPACING) + 1  # 15
-LINE = [path_point(i * SPACING) for i in range(N)]  # (x, y, yaw)
+LINE = spiral()
 
-# The supply rack: dominoes start standing in three rows, 90 mm apart so the open
-# 2F-85 clears a neighbour. reset jitters and turns them (seeded).
-RACK = [(x, y) for y in (-0.20, -0.30, -0.40) for x in (0.28, 0.37, 0.46, 0.55, 0.64)][:N]
-RACK_JITTER_M = 0.010
-RACK_TURN_DEG = 25.0
+# The pile: the dominoes start lying flat, scattered in front of the arm (reset jitters and
+# turns them, seeded). A fallen run is cleared back into these slots.
+PILE = [(x, y) for y in (-0.19, -0.29, -0.39) for x in (0.30, 0.41, 0.52, 0.63)][:N]
+PILE_JITTER_M = 0.012
+FLAT_Z = TABLE_TOP + DOMINO[0] / 2  # a flat domino's centre: it lies on its 90 x 40 face
+# Standing a flat domino up happens here, in open table between the pile and the spiral: the
+# gripper turns to point along +x, so its body reaches back toward the arm over empty table.
+STAGING = (0.62, -0.08)
 
 # A domino is placed well enough when it's this close to its spot, square and upright.
 PLACE_TOL_MM, PLACE_TOL_DEG, UPRIGHT_TOL_DEG = 4.0, 5.0, 5.0

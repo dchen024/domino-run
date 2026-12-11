@@ -81,7 +81,7 @@ def run_path(points, errs, seed):
     j = m.body("d0").jntadr[0]
     dof, a, w0 = m.jnt_dofadr[j], math.radians(points[0][2]), 3.0
     d.qvel[dof:dof + 3] = [w0 * h / 2 * math.cos(a), w0 * h / 2 * math.sin(a), 0]
-    d.qvel[dof + 3:dof + 6] = [-w0 * math.sin(a), w0 * math.cos(a), 0]
+    d.qvel[dof + 3:dof + 6] = [0, w0, 0]  # a free joint's spin is in the body's own frame: about its y, top toward its facing
     mujoco.mj_step(m, d, nstep=int(5.0 / m.opt.timestep))
     return sum(tilt(d, m, i) > 45 for i in range(len(points))), early
 
@@ -89,7 +89,7 @@ def run_path(points, errs, seed):
 def main() -> None:
     n = L.N
     print(f"layout: {n} dominoes {L.DOMINO[2] * 1000:.0f} x {L.DOMINO[1] * 1000:.0f} x {L.DOMINO[0] * 1000:.0f} mm, "
-          f"{L.SPACING * 1000:.0f} mm apart along a {L.PATH_LEN * 100:.0f} cm S (turns of {L.TURN_R * 100:.0f} cm radius)")
+          f"{L.SPACING * 1000:.0f} mm apart along a spiral from {L.SPIRAL_R_OUT * 100:.0f} cm in, {L.SPIRAL_GAP * 100:.0f} cm between loops")
     fell, early = run_path(L.LINE, None, 0)
     print(f"  placed exactly: {fell}/{n} fell, {early} fell on their own")
     for errs, label in (((0.002, math.radians(2)), "2 mm / 2 deg"), ((0.004, math.radians(5)), "4 mm / 5 deg (the pass tolerance)")):
