@@ -52,7 +52,7 @@ def config(texture_base: str, version: str) -> dict:
         ],
         "components": [
             {"name": "sim-world", "api": "rdk:component:generic", "model": "viam-labs:mujoco-sim:world",
-             "attributes": {"props": props, "real_time": False}},  # step as fast as the machine can, not at wall-clock pace
+             "attributes": {"props": props}},  # real time: stepping faster bought no speed (planning dominates) and a domino fell early
             {
                 "name": "table", "api": "rdk:component:generic", "model": "viam-labs:mujoco-sim:obstacle",
                 "frame": {"parent": "world", "translation": {"x": 500, "y": 0, "z": -5}, "geometry": {"type": "box", "x": 900, "y": 1300, "z": 20}},
