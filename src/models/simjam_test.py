@@ -34,7 +34,7 @@ from viam.components.gripper import Gripper
 from viam.logging import getLogger
 from viam.proto.app.robot import ComponentConfig
 from viam.proto.common import GeometriesInFrame, Geometry, Pose, PoseInFrame, RectangularPrism, ResourceName, Vector3, WorldState
-from viam.proto.service.motion import Constraints, LinearConstraint
+from viam.proto.service.motion import CollisionSpecification, Constraints, LinearConstraint
 from viam.resource.base import ResourceBase
 from viam.resource.easy_resource import EasyResource
 from viam.resource.types import Model, ModelFamily
@@ -185,12 +185,17 @@ class SimJamTest(Generic, EasyResource):
         return out
 
     async def move(self, x_m: float, y_m: float, z_mm: float, theta: float, obstacles: list[Geometry], tries: int = 2,
-                   ov: tuple[float, float, float] = (0.0, 0.0, -1.0)) -> None:
+                   ov: tuple[float, float, float] = (0.0, 0.0, -1.0), allow: Sequence[tuple[str, str]] = ()) -> None:
         """The gripper, pointing down, to a world pose along a roughly straight line; if no
         straight path plans, plan freely (tried twice: the planner is randomised)."""
         dest = PoseInFrame(reference_frame="world", pose=Pose(x=x_m * 1000, y=y_m * 1000, z=z_mm, o_x=ov[0], o_y=ov[1], o_z=ov[2], theta=theta))
         state = WorldState(obstacles=[GeometriesInFrame(reference_frame="world", geometries=obstacles)])
-        straight = Constraints(linear_constraint=[LinearConstraint(line_tolerance_mm=LINE_TOL_MM, orientation_tolerance_degs=LINE_ORIENT_TOL_DEG)])
+        # allow: frame pairs the planner may let touch on this move (it models the fingers fully
+        # closed, so a grip on a 15 mm flat domino looks like fingertips in the table)
+        allowed = [CollisionSpecification(allows=[CollisionSpecification.AllowedFrameCollisions(frame1=a, frame2=b) for a, b in allow])] if allow else []
+        straight = Constraints(linear_constraint=[LinearConstraint(line_tolerance_mm=LINE_TOL_MM, orientation_tolerance_degs=LINE_ORIENT_TOL_DEG)],
+                               collision_specification=allowed)
+        free = Constraints(collision_specification=allowed) if allowed else None
         try:
             await self.motion.move(component_name=self.gripper_name, destination=dest, world_state=state, constraints=straight)
             return
@@ -200,7 +205,7 @@ class SimJamTest(Generic, EasyResource):
             LOGGER.info("no straight path to (%.0f, %.0f, %.0f), planning freely: %s", x_m * 1000, y_m * 1000, z_mm, str(e)[:160])
         for attempt in range(tries):
             try:
-                await self.motion.move(component_name=self.gripper_name, destination=dest, world_state=state)
+                await self.motion.move(component_name=self.gripper_name, destination=dest, world_state=state, constraints=free)
                 return
             except Exception as e:
                 if attempt == tries - 1:
@@ -301,15 +306,16 @@ class SimJamTest(Generic, EasyResource):
             gx, gy = p["x"] + math.cos(along) * off, p["y"] + math.sin(along) * off
             for grip_mm in heights:
                 await self.gripper.open()
+                low = [(self.gripper_name, "table")] if lie(p["q"]) == "flat" else []  # fingertips just over the table
                 try:
                     await self.move(gx, gy, grip_mm + 60, theta, others)
-                    await self.move(gx, gy, grip_mm, theta, others)
+                    await self.move(gx, gy, grip_mm, theta, others, allow=low)
                 except Exception as e:  # no way in at this end or height
                     LOGGER.info("%s: can't reach a grip at offset %.3f, %.0f mm: %s", name, off, grip_mm, str(e)[:120])
                     continue
                 await self.gripper.grab()
                 await asyncio.sleep(0.15)
-                await self.move(gx, gy, lift_mm, theta, others)
+                await self.move(gx, gy, lift_mm, theta, others, allow=low)  # it starts down by the table
                 if (await self.pose(name))["z"] > p["z"] + LIFTED_M:
                     return theta, off
                 await self.gripper.open()
