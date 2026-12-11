@@ -170,7 +170,7 @@ class SimJamTest(Generic, EasyResource):
     async def poses(self) -> dict[str, dict]:
         return {n: await self.pose(n) for n in DOMINOES}
 
-    def obstacles(self, poses: dict[str, dict], skip: Optional[str]) -> list[Geometry]:
+    def obstacles(self, poses: dict[str, dict], skip: Optional[str], berth: float = STANDING_BERTH_M) -> list[Geometry]:
         """Every other domino as a box a little bigger than itself: upright ones standing, the
         rest lying along their length (a leaning one gets its full height)."""
         t, w, h = L.DOMINO
@@ -180,7 +180,7 @@ class SimJamTest(Generic, EasyResource):
                 continue
             state = lie(p["q"])
             if state == "upright":  # a wide berth: brushing a standing domino starts the chain early
-                b2 = 2 * STANDING_BERTH_M
+                b2 = 2 * berth
                 theta, dims, z = p["yaw"], (t + b2, w + b2, h + 0.010), p["z"]
             else:
                 r = rot(p["q"])
@@ -310,9 +310,19 @@ class SimJamTest(Generic, EasyResource):
         dx, dy = math.cos(a), math.sin(a)
         poses = await self.poses()
         theta = half_turn(180 - (p["yaw"] + 90))  # fingers across its face: a flat paddle
+        # The push has to get close: a tight margin round the others, none round the one it pushes.
+        near = self.obstacles(poses, first, berth=0.004)
         await self.gripper.grab()
-        await self.move(p["x"] - dx * back, p["y"] - dy * back, z_mm + 80, theta, self.obstacles(poses, None))
-        await self.move(p["x"] - dx * back, p["y"] - dy * back, z_mm, theta, self.obstacles(poses, None))
+        bx, by = p["x"] - dx * back, p["y"] - dy * back
+        for above in (80, 160):  # if the way in from just above doesn't plan, come down from higher
+            try:
+                await self.move(bx, by, z_mm + above, theta, near)
+                await self.move(bx, by, z_mm, theta, near)
+                break
+            except Exception as e:
+                LOGGER.info("push %s: no way in from %d mm above: %s", first, above, str(e)[:120])
+        else:
+            raise RuntimeError(f"couldn't get behind {first} to push it")
         started = time.monotonic()
         await self.move(p["x"] + dx * through, p["y"] + dy * through, z_mm, theta, [])  # straight into it
         await self.move(p["x"] + dx * through, p["y"] + dy * through, z_mm + 120, theta, [])
@@ -570,7 +580,12 @@ class SimJamTest(Generic, EasyResource):
         return {"placed": placed, "early_falls": early, "recovered": recovered, "order": order, "placements": placements}
 
     async def knock(self, order: list[str]) -> dict:
-        start = await self.push_first(order[0])  # the chain clock starts as the fingers move in
+        try:
+            start = await self.push_first(order[0])  # the chain clock starts as the fingers move in
+        except Exception as e:
+            LOGGER.warning("push: %s", e)
+            await self.gripper.open()
+            return {"fallen": 0, "standing": list(order), "chain_s": None, "error": f"couldn't push: {str(e)[:120]}"}
         fell_at = {}
         while time.monotonic() - start < CHAIN_WAIT_S:
             for name in order:
