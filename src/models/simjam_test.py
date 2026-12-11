@@ -156,7 +156,9 @@ class SimJamTest(Generic, EasyResource):
     async def pose(self, name: str) -> dict:
         p = (await self.world.do_command({"command": "get_prop_pose", "prop": name}))["pose"]
         q = p["orientation_wxyz"]
-        return {"x": p["position"][0], "y": p["position"][1], "z": p["position"][2], "yaw": yaw_of(q), "tilt": tilt_of(q), "q": q}
+        t = tilt_of(q)
+        # tilt from upright either way up: a domino standing on its head is just as upright
+        return {"x": p["position"][0], "y": p["position"][1], "z": p["position"][2], "yaw": yaw_of(q), "tilt": min(t, 180 - t), "q": q}
 
     async def poses(self) -> dict[str, dict]:
         return {n: await self.pose(n) for n in DOMINOES}
