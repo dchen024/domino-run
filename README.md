@@ -52,6 +52,8 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 
 **Pass rate.** One round (`run`), module 0.0.16 on a Viam cloud sim, seeds 1 to 4: 4 of 4 passed. Every domino was stood up and placed on the first try, none fell early, all four fell in 2.2 s, and a run took 134-148 s. Two rounds (`"cycles": 2`), seed 1: passed, every domino placed on the first try in both rounds (the second puts them back via the orange spot), both chains fell in 2.2 s, 300 s in all.
 
+**More dominoes.** Four keep a demo run to about 2½ minutes, but the count is one setting: `N` in [`src/models/layout.py`](src/models/layout.py). Change it, run `python3 tools/build_scene.py` to regenerate `machine-configs/mujoco.json`, and paste the new config. The same code has built and knocked down 12 dominoes on a longer spiral and 15 on an S-curve. Each domino adds about 30 seconds, mostly motion planning.
+
 ## The scene
 
 | | |
