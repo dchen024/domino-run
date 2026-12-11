@@ -23,7 +23,7 @@ SPACING = 0.6 * DOMINO[2]  # 54 mm between centres, measured along the path
 SPIRAL_CENTRE = (0.50, 0.20)
 SPIRAL_R_OUT = 0.20
 SPIRAL_GAP = 0.11  # between loops: more than a domino's height, so it can't fall onto the next loop in
-N = 6
+N = 4
 
 
 def spiral(n: int = N) -> list[tuple[float, float, float]]:

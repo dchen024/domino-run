@@ -1,7 +1,7 @@
 # Domino Run
 
 A UR5e arm with a Robotiq 2F-85 gripper sets up a domino run and knocks it down, twice.
-Six dominoes, each with its own random pip face, start lying flat in a random pile.
+Four dominoes, each with its own random pip face, start lying flat in a random pile.
 The robot picks each one up lying down, stands it upright on an orange staging spot,
 then sets it on a spiral marked on the table, turned to face along the curve. Then it
 pushes the first one and watches the chain fall. For the second round it takes the
@@ -20,7 +20,7 @@ You need a Viam account and a browser. Nothing installs on your computer.
 
 1. In the [Viam app](https://app.viam.com), create a machine, then click **Simulate** on its page. Wait for **ONLINE** (about a minute).
 2. **CONFIGURE** tab → **JSON** view. Simulate added a `"fragments"` entry (a fake arm that keeps the cloud sim awake): keep it, and paste everything else from [`machine-configs/mujoco.json`](machine-configs/mujoco.json) next to it, so the JSON has `fragments`, `modules`, `components` and `services`. **Save**.
-3. **LOGS** tab: the first start downloads the MuJoCo module and this one (about a minute), then loads the scene: a dark table, six dominoes lying in a pile, blue markers for the spiral and an orange square for the staging spot.
+3. **LOGS** tab: the first start downloads the MuJoCo module and this one (about a minute), then loads the scene: a dark table, four dominoes lying in a pile, blue markers for the spiral and an orange square for the staging spot.
 4. To watch: **CONFIGURE** → `scene-cam` → **Test** panel → **Add to quick test**, so the camera shows on every tab.
 
 On a laptop instead: an Apple Silicon Mac or Linux x86_64 with viam-server installed, the same config, no Simulate step and no fragment.
@@ -33,8 +33,8 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 | --- | --- | --- |
 | `{"command": "reset"}` | Dominoes back in the pile, scattered at random spots and angles | `{"reset": true, "seed": n}` |
 | `{"command": "reset", "seed": 7}` | The same pile as every other reset with seed 7 | `{"reset": true, "seed": 7}` |
-| `{"command": "run"}` | Two rounds: build, knock, rebuild, knock (about 6-7 min) | `{"passed", "summary", "metrics"}` |
-| `{"command": "run", "cycles": 1}` | One round (about 3 min) | as `run` |
+| `{"command": "run"}` | Two rounds: build, knock, rebuild, knock (about 5 min) | `{"passed", "summary", "metrics"}` |
+| `{"command": "run", "cycles": 1}` | One round (about 2-3 min) | as `run` |
 | `{"command": "run", "push": false}` | Build once and stop, to look before it falls | as `run` |
 | `{"command": "push"}` | Push the first domino of whatever's standing | `{"pushed": "domino-n"}` |
 | `{"command": "stand", "domino": "domino-3"}` | Stand one flat domino up on the orange spot | `{"stood": true, ...}` |
@@ -56,7 +56,7 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 
 | | |
 | --- | --- |
-| Dominoes | 6, 90 x 40 x 15 mm, each painted with its own face: random pips 0-6 per half ([`tools/make_textures.py`](tools/make_textures.py)) |
+| Dominoes | 4, 90 x 40 x 15 mm, each painted with its own face: random pips 0-6 per half ([`tools/make_textures.py`](tools/make_textures.py)) |
 | Path | A spiral winding inward from 20 cm radius, 11 cm between loops, one domino per 54 mm of path ([`src/models/layout.py`](src/models/layout.py)) |
 | Pile | Random spots in front of the arm, at random angles, at least 10 cm apart so the open gripper fits round each one |
 
@@ -64,7 +64,7 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 
 ## What can go wrong
 
-- **A `run` from the CLI times out after 10 minutes.** The Viam CLI gives up on one command then, though the run carries on in the module: send `{"command": "status"}` for the result. A 2-round run of six takes about 6-7 minutes.
+- **A `run` from the CLI times out after 10 minutes.** The Viam CLI gives up on one command then, though the run carries on in the module: send `{"command": "status"}` for the result. A 2-round run of four takes about 5 minutes.
 - **Dominoes look plain in the 3D SCENE tab.** That viewer draws props in their color; the pips are a texture only cameras show. Use `scene-cam`.
 - **The planner refuses a move** (logs: "all IK solutions failed constraints"). The run tries another way in, another domino, or another end of the domino; a round fails only if it runs out of options.
 - **Changed a texture and nothing changed.** The sim caches texture URLs: bump `--texture-version` in [`tools/build_scene.py`](tools/build_scene.py) and paste the new config.
@@ -72,7 +72,7 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 
 ## Assets
 
-The six domino faces in [`textures/`](textures) are drawn by [`tools/make_textures.py`](tools/make_textures.py) and are under this repo's Apache-2.0 license. Everything else is a plain box prop or comes from the [`viam-labs:mujoco-sim`](https://github.com/viam-labs/viam-mujoco-sim) module.
+The domino faces in [`textures/`](textures) are drawn by [`tools/make_textures.py`](tools/make_textures.py) and are under this repo's Apache-2.0 license. Everything else is a plain box prop or comes from the [`viam-labs:mujoco-sim`](https://github.com/viam-labs/viam-mujoco-sim) module.
 
 ## Develop
 
