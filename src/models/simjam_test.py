@@ -308,7 +308,7 @@ class SimJamTest(Generic, EasyResource):
             gx, gy = p["x"] + math.cos(along) * off, p["y"] + math.sin(along) * off
             for grip_mm in heights:
                 await self.gripper.open()
-                low = [(self.gripper_name, "table")] if lie(p["q"]) == "flat" else []  # fingertips just over the table
+                low = [(self.gripper_name, "table")]  # fingertips just over the table (the planner models them fully closed)
                 try:
                     await self.move(gx, gy, grip_mm + 60, theta, others)
                     await self.move(gx, gy, grip_mm, theta, others, allow=low)
@@ -367,11 +367,13 @@ class SimJamTest(Generic, EasyResource):
         slot = self.free_pile_slot(poses, skip=name)
         if slot is None:
             return False
-        others = self.obstacles(poses, skip=name)
-        got = await self.grip_lying(name, p, others, CARRY_MM)
+        # The fallen chain lies shingled, each domino on the next: as obstacles they'd fill every
+        # grip, and brushing one that's already down does no harm. So nothing in the way here.
+        got = await self.grip_lying(name, p, [], CARRY_MM)
         if got is None:
             return False
         theta = got[0]
+        others = self.obstacles(await self.poses(), skip=name)  # but don't drop it on the pile's dominoes
         await self.move(slot[0], slot[1], CARRY_MM, theta, others)
         held = await self.pose(name)
         low = (held["z"] - L.TABLE_TOP) * 1000 - (L.DOMINO[2] / 2 * 1000) * abs(rot(held["q"])[2][2])  # its lowest point, roughly
