@@ -175,8 +175,8 @@ class SimJamTest(Generic, EasyResource):
             else:
                 r = rot(p["q"])
                 theta = heading(r, 2)  # its long axis
-                tall = 2 * p["z"] - L.TABLE_TOP
-                dims, z = (h + 0.010, w + 0.010, tall + 0.008), (tall / 2 + L.TABLE_TOP)
+                tall = 2 * (p["z"] - L.TABLE_TOP)  # as high as it really stands off the table
+                dims, z = (h + 0.004, w + 0.004, tall + 0.004), (tall / 2 + L.TABLE_TOP)
             out.append(Geometry(
                 center=Pose(x=p["x"] * 1000, y=p["y"] * 1000, z=z * 1000, o_z=1, theta=theta),
                 box=RectangularPrism(dims_mm=Vector3(x=dims[0] * 1000, y=dims[1] * 1000, z=dims[2] * 1000)),
@@ -287,25 +287,32 @@ class SimJamTest(Generic, EasyResource):
 
     # ---- dominoes lying down ----
 
-    async def grip_lying(self, name: str, p: dict, others: list[Geometry], lift_mm: float, offset_m: float = 0.0) -> Optional[float]:
+    async def grip_lying(self, name: str, p: dict, others: list[Geometry], lift_mm: float,
+                         offset_m: float = 0.0) -> Optional[tuple[float, float]]:
         """Grip a flat or leaning domino from above, fingers across its 40 mm width (which stays
-        level however it lies), offset_m toward its +long-axis end, and lift it. Returns the wrist
-        angle, or None if it didn't come up."""
+        level however it lies), offset_m toward one end of its long axis, and lift it. If the
+        fingers can't get in there (a neighbour in the way), try the other end. Returns (wrist
+        angle, the offset used: + toward its +long-axis end), or None if it didn't come up."""
         r = rot(p["q"])
         along = math.radians(heading(r, 2))
-        gx, gy = p["x"] + math.cos(along) * offset_m, p["y"] + math.sin(along) * offset_m
         theta = half_turn(180 - heading(r, 1))  # pointing down, the finger axis sits at 180 - theta
         heights = FLAT_GRIP_MM if lie(p["q"]) == "flat" else (p["z"] * 1000 + 4, p["z"] * 1000 - 4)
-        for grip_mm in heights:
-            await self.gripper.open()
-            await self.move(gx, gy, grip_mm + 60, theta, others)
-            await self.move(gx, gy, grip_mm, theta, others)
-            await self.gripper.grab()
-            await asyncio.sleep(0.15)
-            await self.move(gx, gy, lift_mm, theta, others)
-            if (await self.pose(name))["z"] > p["z"] + LIFTED_M:
-                return theta
-            await self.gripper.open()
+        for off in ((offset_m, -offset_m) if offset_m else (0.0,)):
+            gx, gy = p["x"] + math.cos(along) * off, p["y"] + math.sin(along) * off
+            for grip_mm in heights:
+                await self.gripper.open()
+                try:
+                    await self.move(gx, gy, grip_mm + 60, theta, others)
+                    await self.move(gx, gy, grip_mm, theta, others)
+                except Exception as e:  # no way in at this end or height
+                    LOGGER.info("%s: can't reach a grip at offset %.3f, %.0f mm: %s", name, off, grip_mm, str(e)[:120])
+                    continue
+                await self.gripper.grab()
+                await asyncio.sleep(0.15)
+                await self.move(gx, gy, lift_mm, theta, others)
+                if (await self.pose(name))["z"] > p["z"] + LIFTED_M:
+                    return theta, off
+                await self.gripper.open()
         return None
 
     async def stand_up(self, name: str) -> dict:
@@ -317,11 +324,12 @@ class SimJamTest(Generic, EasyResource):
         if lie(p["q"]) != "flat":
             return {"stood": False, "error": f"{name} is {lie(p['q'])}, not flat"}
         others = self.obstacles(poses, skip=name)
-        theta = await self.grip_lying(name, p, others, STAND_LIFT_MM, offset_m=STAND_OFFSET_M)
-        if theta is None:
-            return {"stood": False, "error": "couldn't lift it"}
+        got = await self.grip_lying(name, p, others, STAND_LIFT_MM, offset_m=STAND_OFFSET_M)
+        if got is None:
+            return {"stood": False, "error": "couldn't get a grip or lift it"}
+        theta, off = got
         held = await self.pose(name)
-        a_heading = heading(rot(held["q"]), 2)  # the gripped (+long axis) end
+        a_heading = heading(rot(held["q"]), 2) + (0.0 if off > 0 else 180.0)  # the gripped end
         theta += a_heading  # a wrist turn of +d turns the held domino by -d: bring that end round to +x
         hx, hy = held["x"], held["y"]
         await self.move(hx, hy, STAND_LIFT_MM, theta, others)
@@ -352,9 +360,10 @@ class SimJamTest(Generic, EasyResource):
         if slot is None:
             return False
         others = self.obstacles(poses, skip=name)
-        theta = await self.grip_lying(name, p, others, CARRY_MM)
-        if theta is None:
+        got = await self.grip_lying(name, p, others, CARRY_MM)
+        if got is None:
             return False
+        theta = got[0]
         await self.move(slot[0], slot[1], CARRY_MM, theta, others)
         held = await self.pose(name)
         low = (held["z"] - L.TABLE_TOP) * 1000 - (L.DOMINO[2] / 2 * 1000) * abs(rot(held["q"])[2][2])  # its lowest point, roughly
@@ -386,8 +395,12 @@ class SimJamTest(Generic, EasyResource):
             })
         return {"reset": True, "seed": seed}
 
+    stuck: set = set()
+
     async def build(self) -> dict:
-        """Stand dominoes up from the pile and place them along the path, one spot at a time."""
+        """Stand dominoes up from the pile and place them along the path, one spot at a time.
+        The roomiest flat domino goes first; one the gripper can't get at is skipped for now."""
+        self.stuck = set()
         placements, early, order = {}, [], []
         for i, spot in enumerate(L.LINE):
             poses = await self.poses()
@@ -396,7 +409,13 @@ class SimJamTest(Generic, EasyResource):
             staged = [n for n, p in poses.items() if n not in used and math.dist((p["x"], p["y"]), L.STAGING) < 0.06]
             if not pile and not staged:
                 break
-            name = staged[0] if staged else min(pile, key=lambda n: math.dist((poses[n]["x"], poses[n]["y"]), L.STAGING))
+            def room(n: str) -> float:  # the gap to its nearest neighbour
+                return min(math.dist((poses[n]["x"], poses[n]["y"]), (o["x"], o["y"])) for m, o in poses.items() if m != n)
+
+            queue = staged + sorted((n for n in pile if n not in self.stuck), key=room, reverse=True)
+            if not queue:
+                break
+            name = queue.pop(0)
             tries = []
             for _ in range(MAX_TRIES):
                 p = await self.pose(name)
@@ -409,6 +428,10 @@ class SimJamTest(Generic, EasyResource):
                         st = {"stood": False, "error": type(e).__name__}
                     if not st.get("stood"):
                         tries.append({"held": False, "stand": st})
+                        now = await self.pose(name)
+                        if lie(now["q"]) == "flat" and math.dist((now["x"], now["y"]), (p["x"], p["y"])) < 0.01 and queue:
+                            self.stuck.add(name)  # couldn't touch it: try another domino for this spot
+                            name = queue.pop(0)
                         continue
                 try:
                     r = await self.place(name, spot)
@@ -499,7 +522,11 @@ class SimJamTest(Generic, EasyResource):
         if cmd == "run":
             return await self.run(command)
         if cmd == "stand":
-            return await self.stand_up(str(command.get("domino", "domino-0")))
+            try:
+                return await self.stand_up(str(command.get("domino", "domino-0")))
+            except Exception as e:
+                await self.gripper.open()
+                return {"stood": False, "error": f"{type(e).__name__}: {str(e)[:200]}"}
         if cmd == "push":
             standing = [n for n in DOMINOES if (await self.pose(n))["tilt"] < L.FALLEN_DEG]
             if not standing:
