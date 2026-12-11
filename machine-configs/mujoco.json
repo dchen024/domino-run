@@ -18,16 +18,689 @@
       "name": "sim-world",
       "api": "rdk:component:generic",
       "model": "viam-labs:mujoco-sim:world",
-      "attributes": {}
+      "attributes": {
+        "props": [
+          {
+            "name": "domino-0",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.3,
+              -0.2,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-1",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.39,
+              -0.2,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-2",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.48,
+              -0.2,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-3",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.57,
+              -0.2,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-4",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.66,
+              -0.2,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-5",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.3,
+              -0.32,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-6",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.39,
+              -0.32,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-7",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.48,
+              -0.32,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-8",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.57,
+              -0.32,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "domino-9",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.66,
+              -0.32,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6
+          },
+          {
+            "name": "spot-0",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.25,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-1",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.304,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-2",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.358,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-3",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.41200000000000003,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-4",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.46599999999999997,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-5",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.52,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-6",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.5740000000000001,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-7",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.628,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-8",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.6819999999999999,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-9",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.736,
+              0.15,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "table",
+      "api": "rdk:component:generic",
+      "model": "viam-labs:mujoco-sim:obstacle",
+      "frame": {
+        "parent": "world",
+        "translation": {
+          "x": 500,
+          "y": 0,
+          "z": -5
+        },
+        "geometry": {
+          "type": "box",
+          "x": 900,
+          "y": 1300,
+          "z": 20
+        }
+      },
+      "attributes": {
+        "world": "sim-world",
+        "color": [
+          0.36,
+          0.25,
+          0.18
+        ]
+      }
+    },
+    {
+      "name": "pick-arm",
+      "api": "rdk:component:arm",
+      "model": "viam-labs:mujoco-sim:arm",
+      "frame": {
+        "parent": "world"
+      },
+      "attributes": {
+        "world": "sim-world",
+        "asset": "ur5e",
+        "max_joint_deg_s": 120,
+        "max_joint_deg_s2": 240
+      }
+    },
+    {
+      "name": "pick-gripper",
+      "api": "rdk:component:gripper",
+      "model": "viam-labs:mujoco-sim:gripper",
+      "frame": {
+        "parent": "pick-arm",
+        "translation": {
+          "x": 0,
+          "y": 0,
+          "z": 155.8
+        }
+      },
+      "attributes": {
+        "world": "sim-world",
+        "mount": "pick-arm",
+        "asset": "robotiq_2f85"
+      }
+    },
+    {
+      "name": "wrist-cam",
+      "api": "rdk:component:camera",
+      "model": "viam-labs:mujoco-sim:camera",
+      "frame": {
+        "parent": "pick-arm",
+        "translation": {
+          "x": 0,
+          "y": 100,
+          "z": 30
+        }
+      },
+      "attributes": {
+        "world": "sim-world",
+        "width": 640,
+        "height": 480
+      }
+    },
+    {
+      "name": "scene-cam",
+      "api": "rdk:component:camera",
+      "model": "viam-labs:mujoco-sim:camera",
+      "frame": {
+        "parent": "world",
+        "translation": {
+          "x": 1200,
+          "y": -800,
+          "z": 700
+        }
+      },
+      "attributes": {
+        "world": "sim-world",
+        "target": [
+          0.5,
+          0.0,
+          0.05
+        ],
+        "width": 1280,
+        "height": 720
+      }
     }
   ],
   "services": [
+    {
+      "name": "world-state",
+      "api": "rdk:service:world_state_store",
+      "model": "viam-labs:mujoco-sim:world_state",
+      "attributes": {
+        "world": "sim-world"
+      }
+    },
     {
       "name": "simjam-test",
       "api": "rdk:service:generic",
       "model": "hackathons:domino-run:simjam-test",
       "attributes": {
-        "world": "sim-world"
+        "world": "sim-world",
+        "arm": "pick-arm",
+        "gripper": "pick-gripper"
       }
     }
   ]
