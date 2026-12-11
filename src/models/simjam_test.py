@@ -8,7 +8,7 @@ along the path and turned to face along it. Then it pushes the first one over. F
 cycle it clears the fallen chain back into the pile, from the end of the chain backward, and
 builds again: in the order they fell (the first one knocked over lies on top), each is laid
 flat on the orange staging spot, stood up there and placed back on its spot. A run passes
-when every cycle places all twelve with none falling early, and then all twelve fall.
+when every cycle places every domino with none falling early, and then they all fall.
 
     {"command": "reset"}                  -> dominoes lying flat in the pile, jittered and turned (seedable)
     {"command": "reset", "seed": 7}       -> the same pile as any other reset with seed 7
@@ -59,6 +59,8 @@ RELEASE_GAP_MM = 2  # let go with the domino's bottom this far over the table
 SETTLE_MM = 20  # come down to this far over the release height, then ease the last bit
 SETTLE_S = 0.5  # after opening, let the domino settle before the fingers move away
 STANDING_BERTH_M = 0.020  # the planner keeps this clear of every standing domino
+NEAR_STAGING_M = 0.12  # a domino lying this close to the orange spot blocks it: fix it first
+ON_STAGING_M = 0.03
 LIFTED_M = 0.04
 ALIGN_MM, ALIGN_DEG, ALIGN_STEPS = 2.0, 2.0, 3  # the chain carries through 4 mm / 5 deg errors
 MAX_TRIES = 3  # per domino: place, then re-pick and re-place one that's off its spot
@@ -506,7 +508,10 @@ class SimJamTest(Generic, EasyResource):
             poses = await self.poses()
             used = set(order)
             pile = [n for n, p in poses.items() if n not in used and lie(p["q"]) == "flat" and p["y"] < L.STAGING[1] + 0.05]
-            staged = [n for n, p in poses.items() if n not in used and math.dist((p["x"], p["y"]), L.STAGING) < 0.06]
+            # anything left lying by the orange spot (a stand-up that didn't take) blocks it for every
+            # stand-up after: it goes first, and is never set aside
+            staged = [n for n, p in poses.items() if n not in used and math.dist((p["x"], p["y"]), L.STAGING) < NEAR_STAGING_M]
+            pile = [n for n in pile if n not in staged]
             if not pile and not staged:
                 break
             def room(n: str) -> float:  # the gap to its nearest neighbour
@@ -522,6 +527,14 @@ class SimJamTest(Generic, EasyResource):
             for _ in range(MAX_TRIES):
                 p = await self.pose(name)
                 if lie(p["q"]) != "upright":
+                    near = math.dist((p["x"], p["y"]), L.STAGING) < NEAR_STAGING_M
+                    on_spot = lie(p["q"]) == "flat" and math.dist((p["x"], p["y"]), L.STAGING) < ON_STAGING_M
+                    if near and not on_spot:  # by the spot but not lying flat on it: lay it there properly first
+                        try:
+                            await self.lay_flat(name, L.STAGING)
+                        except Exception as e:
+                            LOGGER.warning("lay %s on the staging spot: %s", name, e)
+                            await self.gripper.open()
                     try:
                         st = await self.stand_up(name)
                     except Exception as e:
@@ -530,7 +543,10 @@ class SimJamTest(Generic, EasyResource):
                         st = {"stood": False, "error": type(e).__name__}
                     if not st.get("stood"):
                         tries.append({"held": False, "stand": st})
-                        self.stuck.add(name)  # leave this one for later: try another domino for this spot
+                        now = await self.pose(name)
+                        if math.dist((now["x"], now["y"]), L.STAGING) < NEAR_STAGING_M:
+                            continue  # it's by the orange spot now: fix it right away, don't leave it there
+                        self.stuck.add(name)  # couldn't get at it in the pile: try another domino for this spot
                         if queue:
                             name = queue.pop(0)
                         continue
