@@ -1,5 +1,7 @@
 # Domino Run
 
+![The arm stands four dominoes up from a pile, builds the spiral and knocks it down (9.3x speed)](media/demo.gif)
+
 A UR5e arm with a Robotiq 2F-85 gripper sets up a domino run and knocks it down.
 Four dominoes, each with its own random pip face, start lying flat in a random pile.
 The robot picks each one up lying down, stands it upright on an orange staging spot,
