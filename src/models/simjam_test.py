@@ -12,8 +12,8 @@ when every cycle places every domino with none falling early, and then they all 
 
     {"command": "reset"}                  -> dominoes lying flat in the pile, jittered and turned (seedable)
     {"command": "reset", "seed": 7}       -> the same pile as any other reset with seed 7
-    {"command": "run"}                    -> two build-and-knock cycles: {"passed", "summary", "metrics"}
-    {"command": "run", "cycles": 1}       -> just one (about half the time)
+    {"command": "run"}                    -> one round: build from the pile, knock it down: {"passed", "summary", "metrics"}
+    {"command": "run", "cycles": 2}       -> then put the fallen dominoes back and knock them down again
     {"command": "run", "push": false}     -> build once and stop, to look before it falls
     {"command": "stand", "domino": "domino-3"} -> stand one flat domino up at the staging spot (to test)
     {"command": "reset", "knocked": true} -> start from a knocked-down spiral instead (to test round two):
@@ -614,7 +614,7 @@ class SimJamTest(Generic, EasyResource):
                 "chain_s": max(fell_at.values()) if fell_at else None}
 
     async def run_task(self, command: Mapping[str, ValueTypes]) -> dict:
-        cycles = max(1, int(command.get("cycles", 2)))
+        cycles = max(1, int(command.get("cycles", 1)))  # one round by default; cycles: 2 adds the rebuild
         report, summary, order = [], "", []
         for c in range(cycles):
             t0 = time.monotonic()

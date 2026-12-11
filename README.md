@@ -1,13 +1,12 @@
 # Domino Run
 
-A UR5e arm with a Robotiq 2F-85 gripper sets up a domino run and knocks it down, twice.
+A UR5e arm with a Robotiq 2F-85 gripper sets up a domino run and knocks it down.
 Four dominoes, each with its own random pip face, start lying flat in a random pile.
 The robot picks each one up lying down, stands it upright on an orange staging spot,
 then sets it on a spiral marked on the table, turned to face along the curve. Then it
-pushes the first one and watches the chain fall. For the second round it takes the
-fallen dominoes back in the order they fell, stands each one up again on the orange
-spot and puts it back on the spiral, then knocks it down again. A run passes when both
-rounds place every domino without knocking any over early, and then they all fall.
+pushes the first one and watches the chain fall. A run passes when every domino is
+placed without knocking any over early, and then they all fall. Ask for a second round
+and it puts the fallen dominoes back, in the order they fell, and knocks them down again.
 
 - Simulator: MuJoCo in the cloud (also runs on a laptop)
 - Module: `hackathons:domino-run`
@@ -33,8 +32,9 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 | --- | --- | --- |
 | `{"command": "reset"}` | Dominoes back in the pile, scattered at random spots and angles | `{"reset": true, "seed": n}` |
 | `{"command": "reset", "seed": 7}` | The same pile as every other reset with seed 7 | `{"reset": true, "seed": 7}` |
-| `{"command": "run"}` | Two rounds: build, knock, rebuild, knock (about 5 min) | `{"passed", "summary", "metrics"}` |
-| `{"command": "run", "cycles": 1}` | One round (about 2-3 min) | as `run` |
+| `{"command": "run"}` | One round: build from the pile, knock it down (about 2-3 min) | `{"passed", "summary", "metrics"}` |
+| `{"command": "run", "cycles": 2}` | Then put the fallen dominoes back and knock them down again (about 5 min) | as `run` |
+| `{"command": "reset", "knocked": true}` | Start from a knocked-down spiral instead: the next `run` begins with putting them back | `{"reset": true, "knocked": true, ...}` |
 | `{"command": "run", "push": false}` | Build once and stop, to look before it falls | as `run` |
 | `{"command": "push"}` | Push the first domino of whatever's standing | `{"pushed": "domino-n"}` |
 | `{"command": "stand", "domino": "domino-3"}` | Stand one flat domino up on the orange spot | `{"stood": true, ...}` |
@@ -46,9 +46,9 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 2. **Place it.** It picks the standing domino by its top, carries it over its spot on the spiral, lines up the domino it's holding (its real position and angle, read from the sim, to within 2 mm and 2 degrees), lowers it most of the way, eases the last 2 cm, opens, waits for it to settle and lifts straight up. While carrying, the motion planner knows about the domino in the fingers and keeps 2 cm clear of every standing domino.
 3. **Repeat** for every spot. Anything left lying by the orange spot is dealt with first, and anything knocked over by accident is put back.
 4. **Knock it down.** With the fingers closed it comes in behind the first domino and pushes its top along the path, then times the chain.
-5. **Round two.** The first domino knocked over lies on top of the next, so it takes them in the order they fell: each is laid flat on the orange spot, stood up there and put back on its own spot. Then it knocks the spiral down again.
+5. **Round two** (with `"cycles": 2`). The first domino knocked over lies on top of the next, so it takes them in the order they fell: each is laid flat on the orange spot, stood up there and put back on its own spot. Then it knocks the spiral down again.
 
-**Pass or fail.** Each round passes when every domino is placed within 4 mm and 5 degrees of its spot and standing (either way up), none falls before the push, and after the push every one is down (tilted past 45 degrees). `passed` is true only if every round passes. The metrics give, per round, each domino's placement error and tries, anything recovered, and the chain time.
+**Pass or fail.** A round passes when every domino is placed within 4 mm and 5 degrees of its spot and standing (either way up), none falls before the push, and after the push every one is down (tilted past 45 degrees). `passed` is true only if every round asked for passes. The metrics give, per round, each domino's placement error and tries, anything recovered, and the chain time.
 
 **Pass rate.** TODO: fill in from the test runs.
 
@@ -64,7 +64,7 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 
 ## What can go wrong
 
-- **A `run` from the CLI times out after 10 minutes.** The Viam CLI gives up on one command then, though the run carries on in the module: send `{"command": "status"}` for the result. A 2-round run of four takes about 5 minutes.
+- **A `run` from the CLI times out after 10 minutes.** The Viam CLI gives up on one command then, though the run carries on in the module: send `{"command": "status"}` for the result. One round of four takes about 2-3 minutes, two about 5.
 - **Dominoes look plain in the 3D SCENE tab.** That viewer draws props in their color; the pips are a texture only cameras show. Use `scene-cam`.
 - **The planner refuses a move** (logs: "all IK solutions failed constraints"). The run tries another way in, another domino, or another end of the domino; a round fails only if it runs out of options.
 - **Changed a texture and nothing changed.** The sim caches texture URLs: bump `--texture-version` in [`tools/build_scene.py`](tools/build_scene.py) and paste the new config.
