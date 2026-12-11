@@ -34,7 +34,7 @@ from viam.components.generic import Generic as GenericComponent
 from viam.components.gripper import Gripper
 from viam.logging import getLogger
 from viam.proto.app.robot import ComponentConfig
-from viam.proto.common import GeometriesInFrame, Geometry, Pose, PoseInFrame, RectangularPrism, ResourceName, Vector3, WorldState
+from viam.proto.common import GeometriesInFrame, Geometry, Pose, PoseInFrame, RectangularPrism, ResourceName, Transform, Vector3, WorldState
 from viam.proto.service.motion import CollisionSpecification, Constraints, LinearConstraint
 from viam.resource.base import ResourceBase
 from viam.resource.easy_resource import EasyResource
@@ -56,6 +56,9 @@ LIFT_MM = 45  # after letting go, rise straight up this far
 # reach up to 13 mm lower as they close: grip with the frame this far under a domino's top.
 GRIP_BELOW_TOP_MM = 8
 RELEASE_GAP_MM = 2  # let go with the domino's bottom this far over the table
+SETTLE_MM = 20  # come down to this far over the release height, then ease the last bit
+SETTLE_S = 0.5  # after opening, let the domino settle before the fingers move away
+STANDING_BERTH_M = 0.020  # the planner keeps this clear of every standing domino
 LIFTED_M = 0.04
 ALIGN_MM, ALIGN_DEG, ALIGN_STEPS = 2.0, 2.0, 3  # the chain carries through 4 mm / 5 deg errors
 MAX_TRIES = 3  # per domino: place, then re-pick and re-place one that's off its spot
@@ -174,8 +177,9 @@ class SimJamTest(Generic, EasyResource):
             if name == skip:
                 continue
             state = lie(p["q"])
-            if state == "upright":
-                theta, dims, z = p["yaw"], (t + 0.008, w + 0.008, h + 0.008), p["z"]
+            if state == "upright":  # a wide berth: brushing a standing domino starts the chain early
+                b2 = 2 * STANDING_BERTH_M
+                theta, dims, z = p["yaw"], (t + b2, w + b2, h + 0.010), p["z"]
             else:
                 r = rot(p["q"])
                 theta = heading(r, 2)  # its long axis
@@ -189,11 +193,13 @@ class SimJamTest(Generic, EasyResource):
         return out
 
     async def move(self, x_m: float, y_m: float, z_mm: float, theta: float, obstacles: list[Geometry], tries: int = 2,
-                   ov: tuple[float, float, float] = (0.0, 0.0, -1.0), allow: Sequence[tuple[str, str]] = ()) -> None:
+                   ov: tuple[float, float, float] = (0.0, 0.0, -1.0), allow: Sequence[tuple[str, str]] = (),
+                   held: Optional[Transform] = None) -> None:
         """The gripper, pointing down, to a world pose along a roughly straight line; if no
         straight path plans, plan freely (tried twice: the planner is randomised)."""
         dest = PoseInFrame(reference_frame="world", pose=Pose(x=x_m * 1000, y=y_m * 1000, z=z_mm, o_x=ov[0], o_y=ov[1], o_z=ov[2], theta=theta))
-        state = WorldState(obstacles=[GeometriesInFrame(reference_frame="world", geometries=obstacles)])
+        state = WorldState(obstacles=[GeometriesInFrame(reference_frame="world", geometries=obstacles)],
+                           transforms=[held] if held else [])
         # allow: frame pairs the planner may let touch on this move (it models the fingers fully
         # closed, so a grip on a 15 mm flat domino looks like fingertips in the table)
         allowed = [CollisionSpecification(allows=[CollisionSpecification.AllowedFrameCollisions(frame1=a, frame2=b) for a, b in allow])] if allow else []
@@ -217,6 +223,18 @@ class SimJamTest(Generic, EasyResource):
                 LOGGER.info("move failed, retrying: %s", str(e)[:160])
 
     # ---- placing ----
+
+    def held_domino(self, top_over_frame_mm: float) -> Transform:
+        """The domino hanging in the fingers, for the planner, in the gripper's frame (+z along
+        the tool, x along the fingers): across them its 40 mm width, then its thickness, and its
+        height hanging below, 4 mm short so it never touches what it's set down on."""
+        t, w, h = (v * 1000 for v in L.DOMINO)
+        below_mm = h / 2 - top_over_frame_mm  # its centre, down the tool from the frame
+        return Transform(
+            reference_frame="held_domino",
+            pose_in_observer_frame=PoseInFrame(reference_frame=self.gripper_name, pose=Pose(z=below_mm, o_z=1)),
+            physical_object=Geometry(center=Pose(o_z=1), box=RectangularPrism(dims_mm=Vector3(x=w, y=t, z=h - 4)), label="held_domino"),
+        )
 
     @staticmethod
     def grip_theta(yaw: float) -> float:
@@ -249,13 +267,14 @@ class SimJamTest(Generic, EasyResource):
             await self.gripper.open()
             return {"held": False}
         top_over_frame_mm = (held["z"] + L.DOMINO[2] / 2) * 1000 - CARRY_MM
+        carry = self.held_domino(top_over_frame_mm)  # so the planner keeps it off the standing dominoes
 
         # Over the spot, line up the domino itself (turn, then shift by its error): a wrist turn
         # of +d turns what the fingers hold by -d.
         tx, ty, tyaw = spot
         gx, gy = tx, ty
         theta -= half_turn(tyaw - held["yaw"])
-        await self.move(gx, gy, CARRY_MM, theta, others)
+        await self.move(gx, gy, CARRY_MM, theta, others, held=carry)
         for _ in range(ALIGN_STEPS):
             now = await self.pose(name)
             turn = half_turn(tyaw - now["yaw"])
@@ -266,12 +285,16 @@ class SimJamTest(Generic, EasyResource):
                 gx, gy = gx + ex, gy + ey
             else:
                 break
-            await self.move(gx, gy, CARRY_MM, theta, others)
+            await self.move(gx, gy, CARRY_MM, theta, others, held=carry)
 
+        # Set it down gently: most of the way, then ease the last 20 mm; open, let it settle,
+        # and lift straight up in two short steps so nothing drags on it.
         release_mm = L.TABLE_TOP * 1000 + RELEASE_GAP_MM + L.DOMINO[2] * 1000 - top_over_frame_mm
+        await self.move(gx, gy, release_mm + SETTLE_MM, theta, others, held=carry)
         await self.move(gx, gy, release_mm, theta, others)
         await self.gripper.open()
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(SETTLE_S)
+        await self.move(gx, gy, release_mm + 15, theta, [])
         await self.move(gx, gy, release_mm + LIFT_MM, theta, [])
         return {"held": True, **self.on_spot(await self.pose(name), spot)}
 
@@ -477,6 +500,9 @@ class SimJamTest(Generic, EasyResource):
         self.stuck = set()
         placements, early, order, recovered = {}, [], [], []
         for i, spot in enumerate(L.LINE):
+            if not await self.recover(order, recovered):  # safety net: anything knocked over goes back first
+                early = [e["domino"] for e in recovered if not e["ok"]] or ["(too many)"]
+                break
             poses = await self.poses()
             used = set(order)
             pile = [n for n, p in poses.items() if n not in used and lie(p["q"]) == "flat" and p["y"] < L.STAGING[1] + 0.05]
@@ -502,9 +528,8 @@ class SimJamTest(Generic, EasyResource):
                         st = {"stood": False, "error": type(e).__name__}
                     if not st.get("stood"):
                         tries.append({"held": False, "stand": st})
-                        now = await self.pose(name)
-                        if lie(now["q"]) == "flat" and math.dist((now["x"], now["y"]), (p["x"], p["y"])) < 0.01 and queue:
-                            self.stuck.add(name)  # couldn't touch it: try another domino for this spot
+                        self.stuck.add(name)  # leave this one for later: try another domino for this spot
+                        if queue:
                             name = queue.pop(0)
                         continue
                 try:
