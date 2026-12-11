@@ -45,6 +45,30 @@ LINE = spiral()
 # turns them, seeded). A fallen run is cleared back into these slots.
 PILE = [(x, y) for y in (-0.19, -0.29, -0.39) for x in (0.30, 0.41, 0.52, 0.63)][:N]
 PILE_JITTER_M = 0.012
+# reset scatters the pile anywhere in this area at random angles (seeded), keeping centres
+# PILE_MIN_GAP_M apart so the open gripper fits round each one.
+PILE_AREA = (0.25, 0.68, -0.44, -0.15)  # x0, x1, y0, y1
+PILE_MIN_GAP_M = 0.10
+PILE_MAX_REACH_M = 0.76  # from the arm's base
+PILE_STAGING_CLEAR_M = 0.12
+
+
+def scatter(rng) -> list[tuple[float, float]]:
+    """N random pile spots: in PILE_AREA and within reach, PILE_MIN_GAP_M apart, clear of the
+    staging spot. Random sequential placement packs loosely, so retry whole scatters until all fit."""
+    x0, x1, y0, y1 = PILE_AREA
+    best: list[tuple[float, float]] = []
+    for _ in range(1000):
+        spots: list[tuple[float, float]] = []
+        for _ in range(600):
+            c = (rng.uniform(x0, x1), rng.uniform(y0, y1))
+            if (math.hypot(*c) <= PILE_MAX_REACH_M and math.dist(c, STAGING) >= PILE_STAGING_CLEAR_M
+                    and all(math.dist(c, o) >= PILE_MIN_GAP_M for o in spots)):
+                spots.append(c)
+                if len(spots) == N:
+                    return spots
+        best = max(best, spots, key=len)
+    return best + PILE[len(best):]
 FLAT_Z = TABLE_TOP + DOMINO[0] / 2  # a flat domino's centre: it lies on its 90 x 40 face
 # Standing a flat domino up happens here, in open table between the pile and the spiral: the
 # gripper turns to point along +x, so its body reaches back toward the arm over empty table.

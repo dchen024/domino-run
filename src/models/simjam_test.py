@@ -374,13 +374,14 @@ class SimJamTest(Generic, EasyResource):
             return {"reset": True, "seed": None}
         seed = int(command.get("seed", random.randrange(10_000)))
         rng = random.Random(seed)
-        for name, (x, y) in zip(DOMINOES, L.PILE):
+        spots = L.scatter(rng)  # random spots, far enough apart for the gripper
+        for name, (x, y) in zip(DOMINOES, spots):
             yaw = math.radians(rng.uniform(-180, 180)) / 2
             h = math.sqrt(0.5)  # lying flat: a quarter turn about y, then the random yaw about z
             q = [math.cos(yaw) * h, -math.sin(yaw) * h, math.cos(yaw) * h, math.sin(yaw) * h]
             await self.world.do_command({
                 "command": "set_prop_pose", "prop": name,
-                "position": [x + rng.uniform(-L.PILE_JITTER_M, L.PILE_JITTER_M), y + rng.uniform(-L.PILE_JITTER_M, L.PILE_JITTER_M), L.FLAT_Z + 0.001],
+                "position": [x, y, L.FLAT_Z + 0.001],
                 "orientation_wxyz": q,
             })
         return {"reset": True, "seed": seed}
