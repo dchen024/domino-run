@@ -38,3 +38,7 @@ viam.json
 
 # machine-specific paste files (they hold the machine's fragment id)
 machine-configs/paste-*.json
+
+# The README demo video (small, kept in the repo so the link works)
+!media/
+!media/demo.mp4
