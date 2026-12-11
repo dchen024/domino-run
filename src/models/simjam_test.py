@@ -6,8 +6,9 @@ spot (lift, turn the wrist so the gripped end points +x, point the gripper sidew
 end swings up, set it down), then picks it upright and places it on the spiral, 54 mm apart
 along the path and turned to face along it. Then it pushes the first one over. For the second
 cycle it clears the fallen chain back into the pile, from the end of the chain backward, and
-builds again. A run passes when every cycle places all twelve with none falling early, and
-then all twelve fall.
+builds again: in the order they fell (the first one knocked over lies on top), each is laid
+flat on the orange staging spot, stood up there and placed back on its spot. A run passes
+when every cycle places all twelve with none falling early, and then all twelve fall.
 
     {"command": "reset"}                  -> dominoes lying flat in the pile, jittered and turned (seedable)
     {"command": "reset", "seed": 7}       -> the same pile as any other reset with seed 7
@@ -354,34 +355,81 @@ class SimJamTest(Generic, EasyResource):
         now = await self.pose(name)
         return {"stood": lie(now["q"]) == "upright", "state": lie(now["q"]), "tilt_deg": round(now["tilt"], 1)}
 
-    def free_pile_slot(self, poses: dict[str, dict], skip: str) -> Optional[tuple[float, float]]:
-        for slot in L.PILE:
-            if all(math.dist(slot, (o["x"], o["y"])) > 0.07 for n, o in poses.items() if n != skip):
-                return slot
-        return None
-
-    async def clear(self, name: str) -> bool:
-        """Pick a fallen domino off the path and lay it flat in a free pile slot."""
-        poses = await self.poses()
-        p = poses[name]
-        slot = self.free_pile_slot(poses, skip=name)
-        if slot is None:
-            return False
-        # The fallen chain lies shingled, each domino on the next: as obstacles they'd fill every
-        # grip, and brushing one that's already down does no harm. So nothing in the way here.
+    async def lay_flat(self, name: str, target: tuple[float, float]) -> bool:
+        """Pick a fallen domino from wherever it lies and lay it flat at target. Neighbours are
+        not obstacles: the fallen chain lies shingled, and bumping a domino that's down is fine.
+        Returns whether it ended up flat there."""
+        p = await self.pose(name)
         got = await self.grip_lying(name, p, [], CARRY_MM)
         if got is None:
             return False
         theta = got[0]
-        others = self.obstacles(await self.poses(), skip=name)  # but don't drop it on the pile's dominoes
-        await self.move(slot[0], slot[1], CARRY_MM, theta, others)
+        await self.move(target[0], target[1], CARRY_MM, theta, [])
         held = await self.pose(name)
-        low = (held["z"] - L.TABLE_TOP) * 1000 - (L.DOMINO[2] / 2 * 1000) * abs(rot(held["q"])[2][2])  # its lowest point, roughly
-        await self.move(slot[0], slot[1], CARRY_MM - low + CLEAR_DROP_MM, theta, others)
+        r = rot(held["q"])
+        # its lowest point under the gripper frame, from how it hangs
+        reach = sum(abs(r[2][i]) * L.DOMINO[i] / 2 for i in range(3))
+        low_mm = (held["z"] - reach - L.TABLE_TOP) * 1000
+        await self.move(target[0], target[1], CARRY_MM - low_mm + CLEAR_DROP_MM, theta, [], allow=[(self.gripper_name, "table")])
         await self.gripper.open()
         await asyncio.sleep(0.3)
-        await self.move(slot[0], slot[1], CARRY_MM, theta, [])
-        return True
+        await self.move(target[0], target[1], CARRY_MM, theta, [])
+        now = await self.pose(name)
+        return lie(now["q"]) == "flat" and math.dist((now["x"], now["y"]), target) < 0.06
+
+    async def reset_one(self, name: str, spot: tuple[float, float, float]) -> dict:
+        """Put one knocked-over domino back: lay it flat on the orange staging spot, stand it up
+        there, and place it on its spot in the spiral."""
+        for _ in range(MAX_TRIES):
+            p = await self.pose(name)
+            near_staging = math.dist((p["x"], p["y"]), L.STAGING) < 0.06
+            if lie(p["q"]) == "upright" and near_staging:
+                break  # already standing on the orange spot
+            if not (lie(p["q"]) == "flat" and near_staging):
+                try:
+                    if not await self.lay_flat(name, L.STAGING):
+                        continue  # landed badly (on its side, or off the spot): pick it up again
+                except Exception as e:
+                    LOGGER.warning("lay %s flat: %s", name, e)
+                    await self.gripper.open()
+                    continue
+            try:
+                st = await self.stand_up(name)
+            except Exception as e:
+                LOGGER.warning("stand %s: %s", name, e)
+                await self.gripper.open()
+                st = {"stood": False}
+            if st.get("stood"):
+                break
+        else:
+            return {"held": False, "error": "couldn't stand it back up"}
+        try:
+            return await self.place(name, spot)
+        except Exception as e:
+            LOGGER.warning("%s: %s", name, e)
+            await self.gripper.open()
+            return {"held": False, "error": type(e).__name__}
+
+    async def rebuild(self, order: list[str]) -> dict:
+        """After a knock-down: put each domino back in the order they fell. The first one knocked
+        over lies on top of the next, so taking them in that order frees each in turn."""
+        placements, early, done = {}, [], []
+        for i, (name, spot) in enumerate(zip(order, L.LINE)):
+            tries = []
+            for _ in range(MAX_TRIES):
+                r = await self.reset_one(name, spot)
+                tries.append(r)
+                if r.get("ok"):
+                    break
+            done.append(name)
+            placements[f"spot-{i}"] = {"domino": name, "tries": len(tries), **tries[-1]}
+            for prev in done[:-1]:
+                if (await self.pose(prev))["tilt"] > L.FALLEN_DEG and prev not in early:
+                    early.append(prev)
+            if early or not tries[-1].get("ok"):
+                break
+        placed = sum(1 for v in placements.values() if v.get("ok"))
+        return {"placed": placed, "early_falls": early, "order": done, "placements": placements}
 
     # ---- commands ----
 
@@ -477,10 +525,10 @@ class SimJamTest(Generic, EasyResource):
 
     async def run_task(self, command: Mapping[str, ValueTypes]) -> dict:
         cycles = max(1, int(command.get("cycles", 2)))
-        report, summary = [], ""
+        report, summary, order = [], "", []
         for c in range(cycles):
             t0 = time.monotonic()
-            b = await self.build()
+            b = await (self.build() if c == 0 else self.rebuild(order))  # later cycles reset the fallen run
             cyc = {"cycle": c + 1, **b}
             report.append(cyc)
             if b["early_falls"] or b["placed"] < L.N:
@@ -497,15 +545,7 @@ class SimJamTest(Generic, EasyResource):
                 summary = f"cycle {c + 1}: {k['fallen']}/{L.N} fell, still standing: {', '.join(k['standing'])}"
                 break
             summary = f"cycle {c + 1}: all {L.N} built and fell in {k['chain_s']} s"
-            if c < cycles - 1:  # clear the fallen chain back into the pile, from its far end
-                cleared = 0
-                for name in reversed(b["order"]):
-                    try:
-                        cleared += await self.clear(name)
-                    except Exception as e:
-                        LOGGER.warning("clear %s: %s", name, e)
-                        await self.gripper.open()
-                cyc["cleared"] = cleared
+            order = b["order"]
         done = sum(1 for cyc in report if cyc.get("fallen") == L.N)
         passed = done == cycles
         return {"passed": passed, "summary": f"{done}/{cycles} cycles complete; last: {summary}",

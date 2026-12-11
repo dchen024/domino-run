@@ -51,7 +51,8 @@ def config(texture_base: str, version: str) -> dict:
             {"type": "registry", "name": f"{namespace}_{name}", "module_id": MODULE, "version": "latest"},
         ],
         "components": [
-            {"name": "sim-world", "api": "rdk:component:generic", "model": "viam-labs:mujoco-sim:world", "attributes": {"props": props}},
+            {"name": "sim-world", "api": "rdk:component:generic", "model": "viam-labs:mujoco-sim:world",
+             "attributes": {"props": props, "real_time": False}},  # step as fast as the machine can, not at wall-clock pace
             {
                 "name": "table", "api": "rdk:component:generic", "model": "viam-labs:mujoco-sim:obstacle",
                 "frame": {"parent": "world", "translation": {"x": 500, "y": 0, "z": -5}, "geometry": {"type": "box", "x": 900, "y": 1300, "z": 20}},
