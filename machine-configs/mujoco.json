@@ -30,7 +30,7 @@
               0.09
             ],
             "position": [
-              0.3,
+              0.28,
               -0.2,
               0.0505
             ],
@@ -46,7 +46,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-0.png?v=1"
           },
           {
             "name": "domino-1",
@@ -58,7 +59,7 @@
               0.09
             ],
             "position": [
-              0.39,
+              0.37,
               -0.2,
               0.0505
             ],
@@ -74,7 +75,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-1.png?v=1"
           },
           {
             "name": "domino-2",
@@ -86,7 +88,7 @@
               0.09
             ],
             "position": [
-              0.48,
+              0.46,
               -0.2,
               0.0505
             ],
@@ -102,7 +104,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-2.png?v=1"
           },
           {
             "name": "domino-3",
@@ -114,7 +117,7 @@
               0.09
             ],
             "position": [
-              0.57,
+              0.55,
               -0.2,
               0.0505
             ],
@@ -130,7 +133,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-3.png?v=1"
           },
           {
             "name": "domino-4",
@@ -142,7 +146,7 @@
               0.09
             ],
             "position": [
-              0.66,
+              0.64,
               -0.2,
               0.0505
             ],
@@ -158,7 +162,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-4.png?v=1"
           },
           {
             "name": "domino-5",
@@ -170,8 +175,8 @@
               0.09
             ],
             "position": [
-              0.3,
-              -0.32,
+              0.28,
+              -0.3,
               0.0505
             ],
             "orientation_wxyz": [
@@ -186,7 +191,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-5.png?v=1"
           },
           {
             "name": "domino-6",
@@ -198,8 +204,8 @@
               0.09
             ],
             "position": [
-              0.39,
-              -0.32,
+              0.37,
+              -0.3,
               0.0505
             ],
             "orientation_wxyz": [
@@ -214,7 +220,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-6.png?v=1"
           },
           {
             "name": "domino-7",
@@ -226,8 +233,8 @@
               0.09
             ],
             "position": [
-              0.48,
-              -0.32,
+              0.46,
+              -0.3,
               0.0505
             ],
             "orientation_wxyz": [
@@ -242,7 +249,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-7.png?v=1"
           },
           {
             "name": "domino-8",
@@ -254,8 +262,8 @@
               0.09
             ],
             "position": [
-              0.57,
-              -0.32,
+              0.55,
+              -0.3,
               0.0505
             ],
             "orientation_wxyz": [
@@ -270,7 +278,8 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-8.png?v=1"
           },
           {
             "name": "domino-9",
@@ -282,8 +291,8 @@
               0.09
             ],
             "position": [
-              0.66,
-              -0.32,
+              0.64,
+              -0.3,
               0.0505
             ],
             "orientation_wxyz": [
@@ -298,7 +307,153 @@
               0.95,
               0.92
             ],
-            "static_friction": 0.6
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-9.png?v=1"
+          },
+          {
+            "name": "domino-10",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.28,
+              -0.4,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-10.png?v=1"
+          },
+          {
+            "name": "domino-11",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.37,
+              -0.4,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-11.png?v=1"
+          },
+          {
+            "name": "domino-12",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.46,
+              -0.4,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-12.png?v=1"
+          },
+          {
+            "name": "domino-13",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.55,
+              -0.4,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-13.png?v=1"
+          },
+          {
+            "name": "domino-14",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.015,
+              0.04,
+              0.09
+            ],
+            "position": [
+              0.64,
+              -0.4,
+              0.0505
+            ],
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
+            "mass": 0.05,
+            "color": [
+              0.95,
+              0.95,
+              0.92
+            ],
+            "static_friction": 0.6,
+            "texture": "https://raw.githubusercontent.com/dchen024/domino-run/main/textures/domino-14.png?v=1"
           },
           {
             "name": "spot-0",
@@ -310,15 +465,15 @@
               0.001
             ],
             "position": [
-              0.25,
-              0.15,
+              0.2,
+              0.35,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              1.0,
               0,
               0,
-              0
+              0.0
             ],
             "mass": 0.01,
             "color": [
@@ -338,15 +493,15 @@
               0.001
             ],
             "position": [
-              0.304,
-              0.15,
+              0.254,
+              0.35,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              1.0,
               0,
               0,
-              0
+              0.0
             ],
             "mass": 0.01,
             "color": [
@@ -366,15 +521,15 @@
               0.001
             ],
             "position": [
-              0.358,
-              0.15,
+              0.308,
+              0.3499,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              0.999835,
               0,
               0,
-              0
+              -0.018181
             ],
             "mass": 0.01,
             "color": [
@@ -394,15 +549,15 @@
               0.001
             ],
             "position": [
-              0.41200000000000003,
-              0.15,
+              0.3612,
+              0.3413,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              0.990089,
               0,
               0,
-              0
+              -0.140443
             ],
             "mass": 0.01,
             "color": [
@@ -422,15 +577,15 @@
               0.001
             ],
             "position": [
-              0.46599999999999997,
-              0.15,
+              0.4107,
+              0.3201,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              0.965449,
               0,
               0,
-              0
+              -0.260593
             ],
             "mass": 0.01,
             "color": [
@@ -450,15 +605,15 @@
               0.001
             ],
             "position": [
-              0.52,
-              0.15,
+              0.4536,
+              0.2875,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              0.926285,
               0,
               0,
-              0
+              -0.376823
             ],
             "mass": 0.01,
             "color": [
@@ -478,15 +633,15 @@
               0.001
             ],
             "position": [
-              0.5740000000000001,
-              0.15,
+              0.4873,
+              0.2455,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              0.873188,
               0,
               0,
-              0
+              -0.487384
             ],
             "mass": 0.01,
             "color": [
@@ -506,15 +661,15 @@
               0.001
             ],
             "position": [
-              0.628,
-              0.15,
+              0.5097,
+              0.1965,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              0.806955,
               0,
               0,
-              0
+              -0.590613
             ],
             "mass": 0.01,
             "color": [
@@ -534,15 +689,15 @@
               0.001
             ],
             "position": [
-              0.6819999999999999,
-              0.15,
+              0.5196,
+              0.1436,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              0.728583,
               0,
               0,
-              0
+              -0.684958
             ],
             "mass": 0.01,
             "color": [
@@ -562,15 +717,155 @@
               0.001
             ],
             "position": [
-              0.736,
-              0.15,
+              0.5237,
+              0.0898,
               0.0055
             ],
             "orientation_wxyz": [
-              1,
+              0.768998,
               0,
               0,
-              0
+              -0.639251
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-10",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.54,
+              0.0384,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              0.841471,
+              0,
+              0,
+              -0.540302
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-11",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.5682,
+              -0.0074,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              0.901285,
+              0,
+              0,
+              -0.433226
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-12",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.6067,
+              -0.045,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              0.947542,
+              0,
+              0,
+              -0.319633
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-13",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.6533,
+              -0.0722,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              0.979544,
+              0,
+              0,
+              -0.201231
+            ],
+            "mass": 0.01,
+            "color": [
+              0.2,
+              0.55,
+              0.85
+            ],
+            "fixed": true
+          },
+          {
+            "name": "spot-14",
+            "type": "cube",
+            "size": 1,
+            "scale": [
+              0.024,
+              0.05,
+              0.001
+            ],
+            "position": [
+              0.705,
+              -0.0872,
+              0.0055
+            ],
+            "orientation_wxyz": [
+              0.996811,
+              0,
+              0,
+              -0.079802
             ],
             "mass": 0.01,
             "color": [
@@ -620,8 +915,8 @@
       "attributes": {
         "world": "sim-world",
         "asset": "ur5e",
-        "max_joint_deg_s": 120,
-        "max_joint_deg_s2": 240
+        "max_joint_deg_s": 180,
+        "max_joint_deg_s2": 360
       }
     },
     {
@@ -667,17 +962,17 @@
       "frame": {
         "parent": "world",
         "translation": {
-          "x": 1200,
-          "y": -800,
-          "z": 700
+          "x": 1250,
+          "y": -650,
+          "z": 650
         }
       },
       "attributes": {
         "world": "sim-world",
         "target": [
-          0.5,
-          0.0,
-          0.05
+          0.48,
+          0.05,
+          0.04
         ],
         "width": 1280,
         "height": 720

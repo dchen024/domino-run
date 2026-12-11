@@ -64,16 +64,40 @@ def tilt(d, m, i) -> float:
     return math.degrees(math.acos(max(-1.0, min(1.0, 1 - 2 * (x * x + y * y)))))
 
 
+def run_path(points, errs, seed):
+    """Dominoes at (x, y, yaw deg) along the layout's path; push the first along its facing."""
+    rng = np.random.default_rng(seed)
+    t, w, h = L.DOMINO
+    b = ""
+    for i, (x, y, yaw) in enumerate(points):
+        dx, dy, dyaw = (rng.normal(0, errs[0]), rng.normal(0, errs[0]), rng.normal(0, errs[1])) if errs else (0, 0, 0)
+        b += (f'<body name="d{i}" pos="{x + dx} {y + dy} {TABLE_TOP + h / 2 + 0.0005}" euler="0 0 {yaw + math.degrees(dyaw)}">'
+              f'<freejoint/><geom type="box" size="{t / 2} {w / 2} {h / 2}" mass="{L.MASS}" friction="{L.FRICTION} 0.005 0.0001"/></body>')
+    m = mujoco.MjModel.from_xml_string(f"""<mujoco><option timestep="0.002" cone="elliptic" impratio="10"/><worldbody>
+      <geom type="plane" size="3 3 0.1"/><geom type="box" pos="0.5 0 {TABLE_TOP - 0.01}" size="0.9 0.9 0.01" friction="1 0.005 0.0001"/>{b}</worldbody></mujoco>""")
+    d = mujoco.MjData(m)
+    mujoco.mj_step(m, d, nstep=250)
+    early = sum(tilt(d, m, i) > 20 for i in range(len(points)))
+    j = m.body("d0").jntadr[0]
+    dof, a, w0 = m.jnt_dofadr[j], math.radians(points[0][2]), 3.0
+    d.qvel[dof:dof + 3] = [w0 * h / 2 * math.cos(a), w0 * h / 2 * math.sin(a), 0]
+    d.qvel[dof + 3:dof + 6] = [-w0 * math.sin(a), w0 * math.cos(a), 0]
+    mujoco.mj_step(m, d, nstep=int(5.0 / m.opt.timestep))
+    return sum(tilt(d, m, i) > 45 for i in range(len(points))), early
+
+
 def main() -> None:
-    n, size, spacing = L.N, (L.DOMINO[2], L.DOMINO[1], L.DOMINO[0]), L.SPACING
-    print(f"layout: {n} dominoes {L.DOMINO[2] * 1000:.0f} x {L.DOMINO[1] * 1000:.0f} x {L.DOMINO[0] * 1000:.0f} mm, {spacing * 1000:.0f} mm apart")
-    fell, t, early = run(n, size, spacing, friction=L.FRICTION, mass=L.MASS)
-    print(f"  placed exactly: {fell}/{n} fell in {t:.2f} s, {early} fell on their own")
+    n = L.N
+    print(f"layout: {n} dominoes {L.DOMINO[2] * 1000:.0f} x {L.DOMINO[1] * 1000:.0f} x {L.DOMINO[0] * 1000:.0f} mm, "
+          f"{L.SPACING * 1000:.0f} mm apart along a {L.PATH_LEN * 100:.0f} cm S (turns of {L.TURN_R * 100:.0f} cm radius)")
+    fell, early = run_path(L.LINE, None, 0)
+    print(f"  placed exactly: {fell}/{n} fell, {early} fell on their own")
     for errs, label in (((0.002, math.radians(2)), "2 mm / 2 deg"), ((0.004, math.radians(5)), "4 mm / 5 deg (the pass tolerance)")):
-        res = [run(n, size, spacing, friction=L.FRICTION, mass=L.MASS, errs=errs, seed=s) for s in range(10)]
-        print(f"  {label} placement noise: {sum(r[0] == n for r in res)}/10 runs all fell, {sum(r[2] for r in res)} early falls")
+        res = [run_path(L.LINE, errs, s) for s in range(10)]
+        print(f"  {label} placement noise: {sum(r[0] == n for r in res)}/10 runs all fell {[r[0] for r in res]}, {sum(r[1] for r in res)} early falls")
     # a domino let go 2 mm over the table (as run_task does) lands standing
-    m = mujoco.MjModel.from_xml_string(xml(1, size, spacing, L.FRICTION, L.MASS, None, np.random.default_rng(0)).replace(
+    size = (L.DOMINO[2], L.DOMINO[1], L.DOMINO[0])
+    m = mujoco.MjModel.from_xml_string(xml(1, size, L.SPACING, L.FRICTION, L.MASS, None, np.random.default_rng(0)).replace(
         f"{TABLE_TOP + size[0] / 2 + 0.0005}", f"{TABLE_TOP + size[0] / 2 + 0.002}"))
     d = mujoco.MjData(m)
     mujoco.mj_step(m, d, nstep=1000)

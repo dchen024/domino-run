@@ -1,13 +1,14 @@
 """The simjam-test service for the domino run.
 
-A UR5e with a Robotiq 2F-85 takes ten dominoes from a rack, stands them in a line 54 mm
-apart, then pushes the first one over. A passing run places all ten without knocking any
-over early, and then all ten fall.
+A UR5e with a Robotiq 2F-85 takes fifteen dominoes from a rack, stands them along an S
+across the table (54 mm apart along the path, each turned to face along it), then pushes the
+first one over. A passing run places all fifteen without knocking any over early, and then
+all fifteen fall.
 
     {"command": "reset"}                  -> dominoes back in the rack, jittered and turned (seedable)
     {"command": "reset", "seed": 7}       -> the same rack as any other reset with seed 7
     {"command": "reset", "random": false} -> the rack lined up square
-    {"command": "run"}                    -> place all ten, push the first: {"passed", "summary", "metrics"}
+    {"command": "run"}                    -> place them all, push the first: {"passed", "summary", "metrics"}
     {"command": "run", "push": false}     -> place them and stop, to look before they fall
     {"command": "push"}                   -> push the first domino of what's standing
     {"command": "status"}                 -> the last run's result
@@ -42,15 +43,15 @@ LOGGER = getLogger(__name__)
 
 MOTION = "rdk:service:motion/builtin"
 DOMINOES = [f"domino-{i}" for i in range(L.N)]
-CARRY_MM = 220  # over the standing dominoes (95 mm tall) with one hanging under the fingers
-APPROACH_MM = 50
-LIFT_MM = 70  # after letting go, rise straight up this far
+CARRY_MM = 200  # over the standing dominoes (95 mm tall) with one hanging under the fingers
+APPROACH_MM = 35
+LIFT_MM = 45  # after letting go, rise straight up this far
 # The 2F-85's frame (155.8 mm off the flange) sits 4.5 mm above its open fingertips, and they
 # reach up to 13 mm lower as they close: grip with the frame this far under a domino's top.
 GRIP_BELOW_TOP_MM = 8
 RELEASE_GAP_MM = 2  # let go with the domino's bottom this far over the table
 LIFTED_M = 0.04
-ALIGN_MM, ALIGN_DEG, ALIGN_STEPS = 1.0, 1.0, 4
+ALIGN_MM, ALIGN_DEG, ALIGN_STEPS = 2.0, 2.0, 3  # the chain carries through 4 mm / 5 deg errors
 MAX_TRIES = 3  # per domino: place, then re-pick and re-place one that's off its spot
 PUSH_HEIGHT_MM = 70  # push the first domino here, well over its centre of mass
 PUSH_FINGERTIP_DROP_MM = 17.7  # closed fingertips sit this far under the frame
@@ -163,13 +164,13 @@ class SimJamTest(Generic, EasyResource):
         the finger axis sits at world angle 180 - theta; the width runs along yaw + 90."""
         return half_turn(180 - (yaw + 90))
 
-    def on_spot(self, p: dict, spot: tuple[float, float]) -> dict:
-        off = math.dist((p["x"], p["y"]), spot) * 1000
-        turn = abs(half_turn(p["yaw"] - L.LINE_YAW))
+    def on_spot(self, p: dict, spot: tuple[float, float, float]) -> dict:
+        off = math.dist((p["x"], p["y"]), spot[:2]) * 1000
+        turn = abs(half_turn(p["yaw"] - spot[2]))
         ok = off <= L.PLACE_TOL_MM and turn <= L.PLACE_TOL_DEG and p["tilt"] <= L.UPRIGHT_TOL_DEG
         return {"ok": ok, "off_mm": round(off, 1), "turn_deg": round(turn, 1), "tilt_deg": round(p["tilt"], 1)}
 
-    async def place(self, name: str, spot: tuple[float, float]) -> dict:
+    async def place(self, name: str, spot: tuple[float, float, float]) -> dict:
         """Pick one domino by its top, carry it over its spot, line the held domino up, and
         set it down. Returns where it ended up."""
         poses = await self.poses()
@@ -181,7 +182,7 @@ class SimJamTest(Generic, EasyResource):
         await self.move(p["x"], p["y"], grip_mm + APPROACH_MM, theta, others)
         await self.move(p["x"], p["y"], grip_mm, theta, others)
         await self.gripper.grab()
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(0.15)
         await self.move(p["x"], p["y"], CARRY_MM, theta, others)
         held = await self.pose(name)
         if held["z"] < p["z"] + LIFTED_M:
@@ -191,13 +192,13 @@ class SimJamTest(Generic, EasyResource):
 
         # Over the spot, line up the domino itself (turn, then shift by its error): a wrist turn
         # of +d turns what the fingers hold by -d.
-        tx, ty = spot
+        tx, ty, tyaw = spot
         gx, gy = tx, ty
-        theta -= half_turn(L.LINE_YAW - held["yaw"])
+        theta -= half_turn(tyaw - held["yaw"])
         await self.move(gx, gy, CARRY_MM, theta, others)
         for _ in range(ALIGN_STEPS):
             now = await self.pose(name)
-            turn = half_turn(L.LINE_YAW - now["yaw"])
+            turn = half_turn(tyaw - now["yaw"])
             ex, ey = tx - now["x"], ty - now["y"]
             if abs(turn) > ALIGN_DEG:
                 theta -= turn
@@ -210,25 +211,28 @@ class SimJamTest(Generic, EasyResource):
         release_mm = L.TABLE_TOP * 1000 + RELEASE_GAP_MM + L.DOMINO[2] * 1000 - top_over_frame_mm
         await self.move(gx, gy, release_mm, theta, others)
         await self.gripper.open()
-        await asyncio.sleep(0.3)
+        await asyncio.sleep(0.2)
         await self.move(gx, gy, release_mm + LIFT_MM, theta, [])
         return {"held": True, **self.on_spot(await self.pose(name), spot)}
 
-    async def push_first(self, first: str) -> None:
-        """Fingers closed, come in behind the first domino and push its top down the line."""
+    async def push_first(self, first: str) -> float:
+        """Fingers closed, come in behind the first domino and push its top along its facing.
+        Returns the time the push started, for timing the chain."""
         p = await self.pose(first)
         z_mm = L.TABLE_TOP * 1000 + PUSH_HEIGHT_MM + PUSH_FINGERTIP_DROP_MM
         back, through = 0.045, 0.030  # start this far behind its centre, end this far past it
-        a = math.radians(L.LINE_YAW)
+        a = math.radians(p["yaw"])
         dx, dy = math.cos(a), math.sin(a)
         poses = await self.poses()
-        theta = half_turn(180 - (L.LINE_YAW + 90))  # fingers across the line: a flat paddle
+        theta = half_turn(180 - (p["yaw"] + 90))  # fingers across its face: a flat paddle
         await self.gripper.grab()
         await self.move(p["x"] - dx * back, p["y"] - dy * back, z_mm + 80, theta, self.obstacles(poses, None))
         await self.move(p["x"] - dx * back, p["y"] - dy * back, z_mm, theta, self.obstacles(poses, None))
+        started = time.monotonic()
         await self.move(p["x"] + dx * through, p["y"] + dy * through, z_mm, theta, [])  # straight into it
         await self.move(p["x"] + dx * through, p["y"] + dy * through, z_mm + 120, theta, [])
         await self.gripper.open()
+        return started
 
     # ---- commands ----
 
@@ -277,8 +281,7 @@ class SimJamTest(Generic, EasyResource):
         if command.get("push") is False:
             return {"passed": False, "summary": f"all {L.N} placed; not pushed (push: false)", "metrics": metrics}
 
-        await self.push_first(DOMINOES[0])
-        start = time.monotonic()
+        start = await self.push_first(DOMINOES[0])  # the chain clock starts as the fingers move in
         fell_at = {}
         while time.monotonic() - start < CHAIN_WAIT_S:
             for name in DOMINOES:

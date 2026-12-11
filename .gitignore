@@ -35,3 +35,6 @@ dist/
 *.env
 .env*
 viam.json
+
+# machine-specific paste files (they hold the machine's fragment id)
+machine-configs/paste-*.json
