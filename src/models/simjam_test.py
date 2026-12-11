@@ -72,6 +72,7 @@ STAND_DROP_MM = 3  # let go with the standing domino's bottom this far over the 
 PAD_BEHIND_TIP_M = 0.010  # pointing sideways, what the pads hold sits this far behind the frame
 STAND_TRIES = 2
 CLEAR_DROP_MM = 4
+MAX_RECOVERIES = 4  # per build: dominoes knocked over by accident and put back
 
 
 def yaw_of(q: Sequence[float]) -> float:
@@ -413,7 +414,7 @@ class SimJamTest(Generic, EasyResource):
     async def rebuild(self, order: list[str]) -> dict:
         """After a knock-down: put each domino back in the order they fell. The first one knocked
         over lies on top of the next, so taking them in that order frees each in turn."""
-        placements, early, done = {}, [], []
+        placements, early, done, recovered = {}, [], [], []
         for i, (name, spot) in enumerate(zip(order, L.LINE)):
             tries = []
             for _ in range(MAX_TRIES):
@@ -423,13 +424,13 @@ class SimJamTest(Generic, EasyResource):
                     break
             done.append(name)
             placements[f"spot-{i}"] = {"domino": name, "tries": len(tries), **tries[-1]}
-            for prev in done[:-1]:
-                if (await self.pose(prev))["tilt"] > L.FALLEN_DEG and prev not in early:
-                    early.append(prev)
-            if early or not tries[-1].get("ok"):
+            if not tries[-1].get("ok"):
+                break
+            if not await self.recover(done[:-1], recovered):
+                early = [e["domino"] for e in recovered if not e["ok"]] or ["(too many)"]
                 break
         placed = sum(1 for v in placements.values() if v.get("ok"))
-        return {"placed": placed, "early_falls": early, "order": done, "placements": placements}
+        return {"placed": placed, "early_falls": early, "recovered": recovered, "order": done, "placements": placements}
 
     # ---- commands ----
 
@@ -455,11 +456,26 @@ class SimJamTest(Generic, EasyResource):
 
     stuck: set = set()
 
+    async def recover(self, placed: list[str], log: list) -> bool:
+        """Put back any already-placed domino that got knocked over, from the start of the
+        spiral, each via the orange spot onto its own spot. Returns False if one couldn't be."""
+        for j, name in enumerate(placed):
+            if (await self.pose(name))["tilt"] <= L.FALLEN_DEG:
+                continue
+            if len(log) >= MAX_RECOVERIES:
+                return False
+            LOGGER.info("%s at spot %d got knocked over: putting it back", name, j)
+            r = await self.reset_one(name, L.LINE[j])
+            log.append({"spot": j, "domino": name, "ok": bool(r.get("ok"))})
+            if not r.get("ok"):
+                return False
+        return True
+
     async def build(self) -> dict:
         """Stand dominoes up from the pile and place them along the path, one spot at a time.
         The roomiest flat domino goes first; one the gripper can't get at is skipped for now."""
         self.stuck = set()
-        placements, early, order = {}, [], []
+        placements, early, order, recovered = {}, [], [], []
         for i, spot in enumerate(L.LINE):
             poses = await self.poses()
             used = set(order)
@@ -502,13 +518,13 @@ class SimJamTest(Generic, EasyResource):
                     break
             order.append(name)
             placements[f"spot-{i}"] = {"domino": name, "tries": len(tries), **tries[-1]}
-            for prev in order[:-1]:
-                if (await self.pose(prev))["tilt"] > L.FALLEN_DEG and prev not in early:
-                    early.append(prev)
-            if early or not tries[-1].get("ok"):
+            if not tries[-1].get("ok"):
+                break
+            if not await self.recover(order[:-1], recovered):  # anything knocked over gets put back
+                early = [e["domino"] for e in recovered if not e["ok"]] or ["(too many)"]
                 break
         placed = sum(1 for v in placements.values() if v.get("ok"))
-        return {"placed": placed, "early_falls": early, "order": order, "placements": placements}
+        return {"placed": placed, "early_falls": early, "recovered": recovered, "order": order, "placements": placements}
 
     async def knock(self, order: list[str]) -> dict:
         start = await self.push_first(order[0])  # the chain clock starts as the fingers move in
@@ -532,8 +548,12 @@ class SimJamTest(Generic, EasyResource):
             cyc = {"cycle": c + 1, **b}
             report.append(cyc)
             if b["early_falls"] or b["placed"] < L.N:
-                why = f"{', '.join(b['early_falls'])} fell while building" if b["early_falls"] else f"placed {b['placed']}/{L.N}"
+                why = (f"{', '.join(b['early_falls'])} fell while building and couldn't be put back" if b["early_falls"]
+                       else f"placed {b['placed']}/{L.N}")
                 summary = f"cycle {c + 1}: {why}"
+                break
+            if not await self.recover(b["order"], b["recovered"]):  # one last look before the push
+                summary = f"cycle {c + 1}: couldn't put back a knocked-over domino"
                 break
             if command.get("push") is False:
                 summary = f"cycle {c + 1}: all {L.N} placed; not pushed (push: false)"
