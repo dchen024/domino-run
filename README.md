@@ -50,7 +50,7 @@ Send these to the `simjam-test` service (CONTROL or CONFIGURE tab, the service's
 
 **Pass or fail.** A round passes when every domino is placed within 4 mm and 5 degrees of its spot and standing (either way up), none falls before the push, and after the push every one is down (tilted past 45 degrees). `passed` is true only if every round asked for passes. The metrics give, per round, each domino's placement error and tries, anything recovered, and the chain time.
 
-**Pass rate.** One round (`run`), module 0.0.16 on a Viam cloud sim, seeds 1 to 4: 4 of 4 passed. Every domino was stood up and placed on the first try, none fell early, all four fell in 2.2 s, and a run took 134-148 s.
+**Pass rate.** One round (`run`), module 0.0.16 on a Viam cloud sim, seeds 1 to 4: 4 of 4 passed. Every domino was stood up and placed on the first try, none fell early, all four fell in 2.2 s, and a run took 134-148 s. Two rounds (`"cycles": 2`), seed 1: passed, every domino placed on the first try in both rounds (the second puts them back via the orange spot), both chains fell in 2.2 s, 300 s in all.
 
 ## The scene
 
