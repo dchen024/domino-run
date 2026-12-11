@@ -11,7 +11,7 @@ and it puts the fallen dominoes back, in the order they fell, and knocks them do
 - Simulator: MuJoCo in the cloud (also runs on a laptop)
 - Module: `hackathons:domino-run`
 - Team: TODO
-- Video: TODO
+- Video: [30-second demo (9.3x speed): stand up from the pile, build the spiral, knock it down, put them back, knock it down again](https://github.com/dchen024/domino-run/blob/main/media/demo.mp4)
 
 ## Run it
 
