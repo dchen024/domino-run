@@ -512,7 +512,9 @@ class SimJamTest(Generic, EasyResource):
             def room(n: str) -> float:  # the gap to its nearest neighbour
                 return min(math.dist((poses[n]["x"], poses[n]["y"]), (o["x"], o["y"])) for m, o in poses.items() if m != n)
 
-            queue = staged + sorted((n for n in pile if n not in self.stuck), key=room, reverse=True)
+            # set-aside dominoes go to the back of the line, not out of it
+            queue = (staged + sorted((n for n in pile if n not in self.stuck), key=room, reverse=True)
+                     + sorted((n for n in pile if n in self.stuck), key=room, reverse=True))
             if not queue:
                 break
             name = queue.pop(0)
