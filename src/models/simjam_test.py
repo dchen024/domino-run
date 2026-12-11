@@ -16,6 +16,8 @@ when every cycle places every domino with none falling early, and then they all 
     {"command": "run", "cycles": 1}       -> just one (about half the time)
     {"command": "run", "push": false}     -> build once and stop, to look before it falls
     {"command": "stand", "domino": "domino-3"} -> stand one flat domino up at the staging spot (to test)
+    {"command": "reset", "knocked": true} -> start from a knocked-down spiral instead (to test round two):
+                                            the next run's first round is the rebuild
     {"command": "push"}                   -> push the first domino of what's standing
     {"command": "status"}                 -> the last run's result
 
@@ -138,6 +140,7 @@ class SimJamTest(Generic, EasyResource):
     gripper_name: str
     motion: Motion
     last_result: Optional[dict] = None
+    knocked_order: Optional[list] = None  # set by reset {"knocked": true}: the next run starts with the rebuild
 
     @classmethod
     def new(cls, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> Self:
@@ -300,16 +303,18 @@ class SimJamTest(Generic, EasyResource):
         await self.move(gx, gy, release_mm + LIFT_MM, theta, [])
         return {"held": True, **self.on_spot(await self.pose(name), spot)}
 
-    async def push_first(self, first: str) -> float:
-        """Fingers closed, come in behind the first domino and push its top along its facing.
-        Returns the time the push started, for timing the chain."""
+    async def push_first(self, first: str, facing: float = L.LINE[0][2]) -> float:
+        """Fingers closed, come in behind the first domino and push its top down the path.
+        The direction comes from the path (`facing`, the spiral's heading at the first spot), not
+        from the domino: a domino looks the same turned 180 degrees, so its own angle can point
+        back up the path. Returns the time the push started, for timing the chain."""
         p = await self.pose(first)
         z_mm = L.TABLE_TOP * 1000 + PUSH_HEIGHT_MM + PUSH_FINGERTIP_DROP_MM
         back, through = 0.045, 0.030  # start this far behind its centre, end this far past it
-        a = math.radians(p["yaw"])
+        a = math.radians(facing)
         dx, dy = math.cos(a), math.sin(a)
         poses = await self.poses()
-        theta = half_turn(180 - (p["yaw"] + 90))  # fingers across its face: a flat paddle
+        theta = half_turn(180 - (facing + 90))  # fingers across its face: a flat paddle
         # The push has to get close: a tight margin round the others, none round the one it pushes.
         near = self.obstacles(poses, first, berth=0.004)
         await self.gripper.grab()
@@ -472,7 +477,18 @@ class SimJamTest(Generic, EasyResource):
     async def reset(self, command: Mapping[str, ValueTypes]) -> dict:
         await self.gripper.open()
         await self.world.do_command({"command": "reset"})  # arm home, dominoes back in the pile
-        self.last_result = None
+        self.last_result, self.knocked_order = None, None
+        if command.get("knocked"):
+            # a knocked-down spiral, as after a round: stand them on their spots, then push the first for real
+            for name, (x, y, yaw) in zip(DOMINOES, L.LINE):
+                await self.world.do_command({
+                    "command": "set_prop_pose", "prop": name,
+                    "position": [x, y, L.STAND_Z + 0.0005], "orientation_wxyz": quat_z(yaw),
+                })
+            await asyncio.sleep(1.0)
+            k = await self.knock(list(DOMINOES))
+            self.knocked_order = list(DOMINOES)
+            return {"reset": True, "knocked": True, "fallen": k["fallen"], "chain_s": k["chain_s"]}
         if command.get("random") is False:
             return {"reset": True, "seed": None}
         seed = int(command.get("seed", random.randrange(10_000)))
@@ -602,7 +618,9 @@ class SimJamTest(Generic, EasyResource):
         report, summary, order = [], "", []
         for c in range(cycles):
             t0 = time.monotonic()
-            b = await (self.build() if c == 0 else self.rebuild(order))  # later cycles reset the fallen run
+            if c == 0 and self.knocked_order:  # reset {"knocked": true}: start with the rebuild
+                order, self.knocked_order = self.knocked_order, None
+            b = await (self.build() if c == 0 and not order else self.rebuild(order))  # later cycles reset the fallen run
             cyc = {"cycle": c + 1, **b}
             report.append(cyc)
             if b["early_falls"] or b["placed"] < L.N:
@@ -656,11 +674,14 @@ class SimJamTest(Generic, EasyResource):
                 await self.gripper.open()
                 return {"stood": False, "error": f"{type(e).__name__}: {str(e)[:200]}"}
         if cmd == "push":
-            standing = [n for n in DOMINOES if (await self.pose(n))["tilt"] < L.FALLEN_DEG]
+            poses = await self.poses()
+            standing = [n for n in DOMINOES if poses[n]["tilt"] < L.FALLEN_DEG]
             if not standing:
                 return {"pushed": False, "error": "nothing standing"}
-            await self.push_first(standing[0])
-            return {"pushed": standing[0]}
+            # the standing domino nearest the start of the path, pushed along the path there
+            i, first = min(((min(range(L.N), key=lambda k: math.dist((poses[n]["x"], poses[n]["y"]), L.LINE[k][:2])), n) for n in standing))
+            await self.push_first(first, L.LINE[i][2])
+            return {"pushed": first}
         if cmd == "status":
             return await self.status()
         raise ValueError(f"Unknown command {cmd!r}. Use reset, run, push, stand or status.")
